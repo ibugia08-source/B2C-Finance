@@ -23,6 +23,7 @@ export function MobileNav({ user }: { user: UserLike }) {
 
   return (
     <nav
+      data-tour="menu-mobile"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-stretch justify-around border-t bg-background/95 px-1 pt-1 backdrop-blur supports-[backdrop-filter]:bg-background/80"
       style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}
     >
@@ -32,6 +33,7 @@ export function MobileNav({ user }: { user: UserLike }) {
           <Link
             key={area.key}
             href={area.href}
+            data-tour={`mobile-${area.key}`}
             className={itemClasses(active?.key === area.key)}
           >
             <Icon className="h-5 w-5" />
@@ -42,7 +44,7 @@ export function MobileNav({ user }: { user: UserLike }) {
       <MobileMenu
         user={user}
         trigger={
-          <button type="button" aria-label="Mais opções" className={itemClasses(false)}>
+          <button type="button" aria-label="Mais opções" data-tour="mobile-mais" className={itemClasses(false)}>
             <Menu className="h-5 w-5" />
             Mais
           </button>

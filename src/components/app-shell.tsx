@@ -11,6 +11,7 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { GlobalShortcuts } from "./global-shortcuts";
 import { UndoToastHost } from "./undo-toast";
 import { ConfirmDialogHost } from "./ui/confirm-dialog";
+import { TourNovidades } from "./tour-novidades";
 import type { UserLike } from "./nav-items";
 import type { ScopeOptions } from "@/lib/services/org-scope";
 
@@ -96,6 +97,8 @@ export function AppShell({
       <CommandPalette user={user} />
       <ShortcutsDialog user={user} />
       <GlobalShortcuts user={user} />
+      {/* Tour "O que mudou": abre sozinho uma vez por usuário. */}
+      <TourNovidades userId={user?.id} />
     </div>
   );
 }

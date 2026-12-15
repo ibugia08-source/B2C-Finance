@@ -72,6 +72,7 @@ export function SiteHeader({
               espaços, as pílulas ficam compactas e a faixa rola na
               horizontal em telas estreitas em vez de quebrar o cabeçalho. */}
           <nav
+            data-tour="menu"
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
             aria-label="Espaços de trabalho"
           >
@@ -81,6 +82,7 @@ export function SiteHeader({
                 <Link
                   key={area.key}
                   href={area.href}
+                  data-tour={`area-${area.key}`}
                   className={cn(
                     "shrink-0 whitespace-nowrap rounded-pill px-2 py-1.5 text-dense font-medium 2xl:px-3 transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     area.collapsed && !isActive && "text-muted-foreground/70",
@@ -136,6 +138,7 @@ export function SiteHeader({
             {sistema && (
               <Link
                 href={sistema.href}
+                data-tour="sistema"
                 title="Sistema"
                 aria-label="Sistema"
                 className={cn(

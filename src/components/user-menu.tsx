@@ -2,7 +2,8 @@
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/lib/actions/auth";
-import { LogOut } from "lucide-react";
+import { LogOut, Sparkles } from "lucide-react";
+import { abrirTourNovidades } from "./tour-novidades";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
 
 export function UserMenu({
@@ -33,6 +34,17 @@ export function UserMenu({
         >
           {initials || "U"}
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 min-h-0 min-w-0 shrink-0"
+          title="Ver novidades"
+          aria-label="Ver novidades"
+          onClick={abrirTourNovidades}
+        >
+          <Sparkles className="h-4 w-4" />
+        </Button>
         <Button
           type="button"
           variant="ghost"

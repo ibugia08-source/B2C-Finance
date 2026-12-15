@@ -4,7 +4,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
-import { X, LogOut } from "lucide-react";
+import { X, LogOut, Sparkles } from "lucide-react";
+import { abrirTourNovidades } from "./tour-novidades";
 import { cn } from "@/lib/utils";
 import { visibleAreas, type UserLike } from "./nav-items";
 import { BrandLogo } from "./brand";
@@ -123,9 +124,21 @@ export function MobileMenu({
             })}
           </nav>
 
-          {/* Rodapé: tema + perfil + sair */}
+          {/* Rodapé: novidades + tema + perfil + sair */}
           <div className="border-t">
-            <div className="flex items-center justify-between px-4 py-3">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                // Espera a gaveta fechar para o tour medir a tela sem ela.
+                window.setTimeout(abrirTourNovidades, 250);
+              }}
+              className="flex w-full items-center gap-2 px-4 min-h-[44px] text-[15px] font-medium text-foreground/90 hover:bg-accent hover:text-accent-foreground"
+            >
+              <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+              Ver novidades
+            </button>
+            <div className="flex items-center justify-between border-t px-4 py-3">
               <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                 Tema
               </span>

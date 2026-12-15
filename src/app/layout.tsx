@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { effectivePermissions } from "@/lib/permissions";
 import { getScopeOptions } from "@/lib/services/org-scope";
 import { estadoDosModulos } from "@/lib/modulos-server";
+import { demoAcessoHabilitado } from "@/lib/auth/demo-access";
 
 // Fontes auto-hospedadas via next/font: sem @import bloqueante, sem FOUT.
 // 02 §7.2 fixa duas famílias e só duas: Inter na interface e JetBrains Mono
@@ -118,6 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // só exibem o que o usuário pode ver.
   const user = cu
     ? {
+        id: cu.id,
         name: cu.name,
         email: cu.email,
         role: cu.role,
@@ -140,6 +142,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-screen font-sans antialiased">
+        {demoAcessoHabilitado() && (
+          <div
+            role="status"
+            className="border-b border-warning/35 bg-warning-soft px-3 py-1 text-center text-caption font-medium text-warning print:hidden"
+          >
+            Ambiente de demonstração — dados fictícios
+          </div>
+        )}
         <AppShell user={user} scopeOptions={scopeOptions} naoLidas={naoLidas}>
           {children}
         </AppShell>

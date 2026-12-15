@@ -198,6 +198,8 @@ export const NAV_AREAS: NavArea[] = [
  * components — nenhuma lógica de papel espalhada na UI.
  */
 export type UserLike = {
+  /** Id do usuário (chave do "já vi" do tour de novidades). */
+  id?: string;
   name: string;
   email: string;
   role: string;

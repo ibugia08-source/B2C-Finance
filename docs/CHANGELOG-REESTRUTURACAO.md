@@ -136,3 +136,22 @@ Do plano §12 (resumo): qual "Recebido" é o oficial (caixa × competência); or
 10. [ ] Flags anotadas (seção 2) e deploy anterior identificado na Vercel para voltar, se preciso.
 11. [ ] Backfills (B1; B2/B3 quando existirem) só depois, com `--dry-run` revisado e ok do Israel.
 12. [ ] Avisar o Gestor Empresarial sobre os endpoints novos e os valores que mudaram (seção 4).
+13. [ ] **`B2C_DEMO_ACESSO` NÃO existe em produção** (Vercel → Settings → Environment Variables, ambiente Production, e nenhum `.env` de produção). Mesmo com as travas da seção 9, a variável nunca pode ser criada lá. No Preview, só se o banco for fictício e local.
+
+---
+
+## 9. Tour de novidades e acesso demo
+
+**Tour "O que mudou"** (`src/components/tour-novidades.tsx`, lógica pura em `src/lib/tour-novidades.ts`, testes em `tests/tour-novidades.test.ts`):
+- 8 passos: menu novo (barra inferior no celular), Início com números clicáveis, baixa em um passo + "Remover do mês", listas com Copiar/CSV/PDF, Contas a Pagar, Folha editável, módulos ocultos/Avançado (religar em Configurações → Módulos), proteções (nada é apagado; "Limpar o sistema" bloqueado).
+- Destaca o item de menu pela âncora `data-tour` (`menu`, `area-<chave>`, `sistema` no desktop; `menu-mobile`, `mobile-<chave>`, `mobile-mais` no celular). Sem âncora visível, o passo vira cartão centralizado. Não troca de página.
+- Abre sozinho no primeiro acesso de cada usuário; "já vi" em `localStorage`, chave `b2c-tour-reestruturacao-2026-12:<userId>` (sem migration). Pular, Anterior, Próximo/Concluir, indicador `3/8`, Esc fecha, setas navegam, `role="dialog"` com foco preso no cartão. Em 375px o cartão fica fixo embaixo, acima da barra inferior, com rolagem interna.
+- **Reabrir:** ícone ✨ "Ver novidades" ao lado do avatar (desktop) ou "Ver novidades" no rodapé do "Mais" (celular).
+- `UserLike` ganhou `id` opcional (preenchido no `layout.tsx`).
+
+**Acesso demo** (`src/lib/auth/demo-access.ts`, rota `src/app/demo/route.ts`, testes em `tests/demo-access.test.ts`):
+- Para um preview com banco **fictício**: botão "Entrar como demonstração" no `/login` (POST `/demo`; GET `/demo` também funciona) cria a sessão do **primeiro ADMIN ativo** (`createdAt` mais antigo) pelo mesmo cookie assinado do login, válida por 1 dia. Faixa "Ambiente de demonstração — dados fictícios" no topo de todas as telas.
+- Ligado **só se todas** forem verdadeiras: `B2C_DEMO_ACESSO=sim`; host de `POSTGRES_PRISMA_URL` é `127.0.0.1` ou `localhost`; `APP_ENV≠production`; `VERCEL_ENV≠production`; `VERCEL_GIT_COMMIT_REF≠main`; e não (`NODE_ENV=production` + `VERCEL` definido + `VERCEL_ENV≠preview`). `next start` local (NODE_ENV=production sem Vercel) passa.
+- A decisão é só do servidor (função pura única, lida a cada requisição). Desligado → `/demo` responde **403** sem tocar no banco; sem ADMIN ativo → 503.
+- Middleware: `/demo` liberado sem sessão, com o mesmo limite por IP do login. CSP: só `frame-ancestors 'self'` (sem `form-action`), nada a mudar — o POST é para a mesma origem.
+- **Ligar (local):** no `.env.local`, `B2C_DEMO_ACESSO=sim` com `POSTGRES_PRISMA_URL` apontando para `127.0.0.1:55432`; reiniciar o `next dev`/`next start`. **Nunca em produção** (checklist, item 13).

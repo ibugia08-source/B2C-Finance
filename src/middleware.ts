@@ -218,6 +218,21 @@ export async function middleware(req: NextRequest) {
     return seguir();
   }
 
+  // Acesso de demonstração: sem sessão por definição. Quem decide se está
+  // ligado é a PRÓPRIA rota (demoAcessoHabilitado, no Node, a cada
+  // requisição) — desligada ela responde 403. Aqui só o limite por IP.
+  if (pathname === "/demo") {
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+    if (isLoginRateLimited(ip)) {
+      return new NextResponse("Muitas tentativas. Aguarde um minuto.", {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      });
+    }
+    return seguir();
+  }
+
   // Tentativas de login (POST) limitadas por IP.
   if (pathname === "/login" && req.method === "POST") {
     const ip =
