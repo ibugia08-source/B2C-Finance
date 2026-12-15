@@ -72,12 +72,32 @@ export function MobileMenu({
           <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
             {areas.map((area) => {
               const Icon = area.icon;
+              const titulo = (
+                <>
+                  <Icon className="h-3.5 w-3.5" />
+                  {area.label}
+                </>
+              );
+              const temAtiva = area.pages.some(
+                (p) => path === p.href || path?.startsWith(p.href + "/")
+              );
+              // Grupo recolhido (ex.: "Avançado"): fechado por padrão, abre
+              // sozinho quando a página atual está nele.
+              const Wrapper = area.collapsed ? "details" : "div";
               return (
-                <div key={area.key}>
-                  <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
-                    <Icon className="h-3.5 w-3.5" />
-                    {area.label}
-                  </p>
+                <Wrapper
+                  key={area.key}
+                  {...(area.collapsed ? { open: temAtiva || undefined } : {})}
+                >
+                  {area.collapsed ? (
+                    <summary className="flex cursor-pointer items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                      {titulo}
+                    </summary>
+                  ) : (
+                    <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                      {titulo}
+                    </p>
+                  )}
                   <div className="space-y-0.5">
                     {area.pages.map((p) => {
                       const active = path === p.href || path?.startsWith(p.href + "/");
@@ -98,7 +118,7 @@ export function MobileMenu({
                       );
                     })}
                   </div>
-                </div>
+                </Wrapper>
               );
             })}
           </nav>

@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/metric-card";
 import { prisma } from "@/lib/prisma";
@@ -32,6 +33,8 @@ const MODALITY_LABEL: Record<string, string> = {
 
 export default async function OfertasPage() {
   await requirePagePermission("ofertas.visualizar");
+  const bloqueio = await guardaDeModulo("planos");
+  if (bloqueio) return bloqueio;
 
   const [offersRaw, services] = await Promise.all([
     prisma.offer.findMany({

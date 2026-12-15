@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/metric-card";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,8 @@ import { requirePagePermission } from "@/lib/auth/viewer";
  */
 export default async function RegrasPage() {
   await requirePagePermission("regras.visualizar");
+  const bloqueio = await guardaDeModulo("regras");
+  if (bloqueio) return bloqueio;
 
   const [rules, categories, cards] = await Promise.all([
     prisma.categorizationRule.findMany({

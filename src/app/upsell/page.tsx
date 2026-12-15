@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/metric-card";
@@ -20,6 +21,8 @@ type Search = { responsavel?: string };
  */
 export default async function UpsellPage({ searchParams }: { searchParams: Search }) {
   const viewer = await requirePagePermission("upsell.visualizar");
+  const bloqueio = await guardaDeModulo("upsell");
+  if (bloqueio) return bloqueio;
   const gates = {
     criar: can(viewer, "upsell.criar"),
     editar: can(viewer, "upsell.editar"),

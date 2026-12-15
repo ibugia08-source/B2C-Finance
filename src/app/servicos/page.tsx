@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/metric-card";
 import { prisma } from "@/lib/prisma";
@@ -25,6 +26,8 @@ import { ServiceActions } from "./row-actions";
 
 export default async function ServicosPage() {
   await requirePagePermission("servicos.visualizar");
+  const bloqueio = await guardaDeModulo("servicos");
+  if (bloqueio) return bloqueio;
 
   const [servicesRaw, contractCounts] = await Promise.all([
     prisma.service.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),

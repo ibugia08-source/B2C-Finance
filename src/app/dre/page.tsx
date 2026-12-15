@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +30,8 @@ export default async function DrePage({
   searchParams?: { mes?: string; base?: string; agencia?: string; prolabore?: string };
 }) {
   await requirePagePermission("contabil.visualizar");
+  const bloqueio = await guardaDeModulo("dre");
+  if (bloqueio) return bloqueio;
 
   const { competence, ano, mes } = competenciaDaUrl(searchParams?.mes);
   const base = searchParams?.base === "caixa" ? "caixa" : "competencia";

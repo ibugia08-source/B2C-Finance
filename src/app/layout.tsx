@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { effectivePermissions } from "@/lib/permissions";
 import { getScopeOptions } from "@/lib/services/org-scope";
+import { estadoDosModulos } from "@/lib/modulos-server";
 
 // Fontes auto-hospedadas via next/font: sem @import bloqueante, sem FOUT.
 // 02 §7.2 fixa duas famílias e só duas: Inter na interface e JetBrains Mono
@@ -121,6 +122,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         email: cu.email,
         role: cu.role,
         permissions: Array.from(effectivePermissions(cu)),
+        // Fase 2: módulos ocultos somem do menu e da paleta (lib/modulos.ts).
+        // Falha de leitura → padrões do código (ver estadoDosModulos).
+        modulos: await estadoDosModulos(),
       }
     : null;
   // F1.19 — o sino do topo mostra quantas notificações esperam leitura.

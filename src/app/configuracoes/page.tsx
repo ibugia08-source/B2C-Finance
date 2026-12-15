@@ -12,6 +12,9 @@ import { DangerCard } from "./danger-card";
 import { estadoDoSetup } from "@/lib/services/setup";
 import { FLAG_LIMPAR_SISTEMA, isFeatureEnabled } from "@/lib/feature-flags";
 import { ehProducao, limpezaDisponivel } from "@/lib/limpar-sistema-guarda";
+import { MODULOS } from "@/lib/modulos";
+import { estadoDosModulos } from "@/lib/modulos-server";
+import { ModulosCard, type ModuloLinha } from "./modulos-card";
 
 export default async function ConfiguracoesPage() {
   const viewer = await requirePagePermission("configuracoes.visualizar");
@@ -56,6 +59,18 @@ export default async function ConfiguracoesPage() {
     producao,
     flagLigada: isAdmin && !producao ? await isFeatureEnabled(FLAG_LIMPAR_SISTEMA) : false,
   });
+  let modulos: ModuloLinha[] | null = null;
+  if (isAdmin) {
+    const estado = await estadoDosModulos();
+    modulos = MODULOS.map((m) => ({
+      chave: m.chave,
+      nome: m.nome,
+      descricao: m.descricao,
+      rotas: m.rotas,
+      visivel: estado[m.chave] !== false,
+      ocultoPorPadrao: m.ocultoPorPadrao,
+    }));
+  }
   const despesa = rows.filter((c) => c.kind === "despesa").length;
   const receita = rows.filter((c) => c.kind === "receita").length;
   const mista = rows.filter((c) => c.kind === "mista").length;
@@ -97,6 +112,9 @@ export default async function ConfiguracoesPage() {
         </div>
         <NichesList niches={nicheRows} semNicho={semNicho} isAdmin={isAdmin} />
       </section>
+
+      {/* Módulos ocultáveis (Fase 2): só o ADMIN religa/oculta. */}
+      {isAdmin && modulos && <ModulosCard modulos={modulos} />}
 
       {/* Zona de risco: limpar o sistema — só o ADMIN vê, e só fora de
           produção com a flag acao.limpar_sistema ligada (plano 4.6). */}
