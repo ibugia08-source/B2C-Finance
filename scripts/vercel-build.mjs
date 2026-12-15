@@ -34,6 +34,22 @@ export function ultimaMigration(raiz = RAIZ) {
   return nomes.sort().at(-1) ?? null;
 }
 
+/**
+ * Carga do banco FICTÍCIO no preview de demonstração. Todas as travas:
+ * B2C_DEMO_CARGA=sim, B2C_BANCO_FICTICIO=sim, VERCEL_ENV=preview, banco Neon
+ * (a produção usa Supabase) e ref diferente de main.
+ */
+export function cargaDemoPermitida(env) {
+  if (env.B2C_DEMO_CARGA !== "sim" || env.B2C_BANCO_FICTICIO !== "sim") return false;
+  if (env.VERCEL_ENV !== "preview" || env.APP_ENV === "production") return false;
+  if ((env.VERCEL_GIT_COMMIT_REF ?? "") === "main") return false;
+  try {
+    return new URL(env.POSTGRES_PRISMA_URL ?? "").hostname.toLowerCase().endsWith(".neon.tech");
+  } catch {
+    return false;
+  }
+}
+
 /** Passos do build para este ambiente. Lança erro se o pulo não for seguro. */
 export function planoDeBuild(env, ultima) {
   // TRAVA DA BRANCH DE REESTRUTURAÇÃO (dez/2026): a integração Git da Vercel
@@ -52,7 +68,9 @@ export function planoDeBuild(env, ultima) {
   if (!pulo) {
     return {
       pulaBanco: false,
-      passos: [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]],
+      passos: cargaDemoPermitida(env)
+        ? [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "scripts/demo-carga.ts"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]]
+        : [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]],
     };
   }
   if (!/^\d{14}_[a-z0-9_]+$/.test(pulo)) {
