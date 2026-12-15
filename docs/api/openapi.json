@@ -2970,6 +2970,602 @@
         }
       }
     },
+    "/reports/recebimentos-mes": {
+      "get": {
+        "operationId": "getMonthReceiptsList",
+        "tags": [
+          "Relatórios"
+        ],
+        "summary": "Recebimentos do mês (lista do Israel)",
+        "description": "Os seis números da Gestão do Mês, na ordem do Israel: esperado, recebido referente ao mês, recuperação de inadimplentes, outros recebimentos, inadimplentes e ainda aberto. Fonte única de recebimentos (mesmo número da tela, do relatório `recebimentos-mensal` e de `data.receivables.receipts` em `/reports/monthly`). `text` = texto do botão \"Copiar lista\". **Também exige** `receivables.read`.\n\n**Scope obrigatório:** `reports.read`.",
+        "security": [
+          {
+            "bearerAuth": [
+              "reports.read"
+            ]
+          }
+        ],
+        "x-required-scope": "reports.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "$ref": "#/components/parameters/Identity"
+          },
+          {
+            "$ref": "#/components/parameters/Competence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "competence": {
+                          "type": "string",
+                          "description": "AAAA-MM."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "Ex.: dezembro/2026."
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "esperado",
+                                  "recebidoReferenteAoMes",
+                                  "recuperacaoInadimplentes",
+                                  "outrosRecebimentos",
+                                  "inadimplentes",
+                                  "aindaAberto"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "number",
+                                "description": "Valor em reais, 2 casas."
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "value"
+                            ]
+                          }
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Lista pronta para colar no WhatsApp/Telegram."
+                        }
+                      },
+                      "required": [
+                        "competence",
+                        "label",
+                        "lines",
+                        "text"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "competence": "2026-12",
+                    "label": "dezembro/2026",
+                    "lines": [
+                      {
+                        "key": "esperado",
+                        "label": "Esperado",
+                        "value": 42000
+                      },
+                      {
+                        "key": "recebidoReferenteAoMes",
+                        "label": "Recebido referente ao mês",
+                        "value": 30500
+                      },
+                      {
+                        "key": "recuperacaoInadimplentes",
+                        "label": "Recuperação de inadimplentes",
+                        "value": 1200
+                      },
+                      {
+                        "key": "outrosRecebimentos",
+                        "label": "Outros recebimentos",
+                        "value": 0
+                      },
+                      {
+                        "key": "inadimplentes",
+                        "label": "Inadimplentes",
+                        "value": 3500
+                      },
+                      {
+                        "key": "aindaAberto",
+                        "label": "Ainda aberto",
+                        "value": 8000
+                      }
+                    ],
+                    "text": "Recebimentos — dezembro/2026\n\nEsperado: R$ 42.000,00\n…"
+                  },
+                  "meta": {
+                    "requestId": "n8n-exec-4812",
+                    "generatedAt": "2026-09-28T13:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/reports/clientes-ativos": {
+      "get": {
+        "operationId": "getActiveClientsList",
+        "tags": [
+          "Relatórios"
+        ],
+        "summary": "Clientes ativos do mês (TCV - / MRR -)",
+        "description": "Clientes que geram receita na competência, pela linha do tempo de status (mesma regra de /cobrancas e do relatório `clientes-ativos-mes`). `displayName` = \"TCV - Nome\" ou \"MRR - Nome\" (sem modalidade, só o nome). `value`: MRR = mensalidade do cadastro; TCV = valor total do contrato; null = não informado. Ordem: TCV, MRR, sem modalidade; A→Z. **Também exige** `clients.read`.\n\n**Scope obrigatório:** `reports.read`.",
+        "security": [
+          {
+            "bearerAuth": [
+              "reports.read"
+            ]
+          }
+        ],
+        "x-required-scope": "reports.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "$ref": "#/components/parameters/Identity"
+          },
+          {
+            "$ref": "#/components/parameters/Competence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "competence": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "clients": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "modality": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "MRR",
+                                  "TCV",
+                                  null
+                                ]
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "Valor em reais, 2 casas."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "modality",
+                              "displayName",
+                              "value"
+                            ]
+                          }
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer"
+                            },
+                            "mrr": {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer"
+                                },
+                                "monthlyAmount": {
+                                  "type": "number",
+                                  "description": "Valor em reais, 2 casas."
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "monthlyAmount"
+                              ]
+                            },
+                            "tcv": {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer"
+                                },
+                                "contractAmount": {
+                                  "type": "number",
+                                  "description": "Valor em reais, 2 casas."
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "contractAmount"
+                              ]
+                            },
+                            "withoutModality": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "mrr",
+                            "tcv",
+                            "withoutModality"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Lista pronta para colar."
+                        }
+                      },
+                      "required": [
+                        "competence",
+                        "label",
+                        "clients",
+                        "totals",
+                        "text"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "competence": "2026-12",
+                    "label": "dezembro/2026",
+                    "clients": [
+                      {
+                        "id": "cmu1a2b3c0002xyz",
+                        "name": "Zeta Odonto",
+                        "modality": "TCV",
+                        "displayName": "TCV - Zeta Odonto",
+                        "value": 12000
+                      },
+                      {
+                        "id": "cmu1a2b3c0001xyz",
+                        "name": "Face Love Estética",
+                        "modality": "MRR",
+                        "displayName": "MRR - Face Love Estética",
+                        "value": 1500
+                      }
+                    ],
+                    "totals": {
+                      "count": 2,
+                      "mrr": {
+                        "count": 1,
+                        "monthlyAmount": 1500
+                      },
+                      "tcv": {
+                        "count": 1,
+                        "contractAmount": 12000
+                      },
+                      "withoutModality": 0
+                    },
+                    "text": "Clientes ativos — dezembro/2026 (2)\n\nTCV - Zeta Odonto — R$ 12.000,00\n…"
+                  },
+                  "meta": {
+                    "requestId": "n8n-exec-4812",
+                    "generatedAt": "2026-09-28T13:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/reports/pagou-falta": {
+      "get": {
+        "operationId": "getPaidMissingList",
+        "tags": [
+          "Relatórios"
+        ],
+        "summary": "Quem pagou / quem falta no mês",
+        "description": "Cobranças de receita da competência (sem canceladas e renegociadas), agrupadas por cliente. Pagou = nenhuma cobrança com saldo; falta = alguma com saldo (`open`). `dueDate` dos que faltam = vencimento mais cedo em aberto; ordem por vencimento. Mesma carga do relatório `pagou-falta-mes`. **Também exige** `receivables.read`.\n\n**Scope obrigatório:** `reports.read`.",
+        "security": [
+          {
+            "bearerAuth": [
+              "reports.read"
+            ]
+          }
+        ],
+        "x-required-scope": "reports.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "$ref": "#/components/parameters/Identity"
+          },
+          {
+            "$ref": "#/components/parameters/Competence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "competence": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "paid": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PaidMissingItem"
+                          }
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PaidMissingItem"
+                          }
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "paidCount": {
+                              "type": "integer"
+                            },
+                            "paidAmount": {
+                              "type": "number",
+                              "description": "Valor em reais, 2 casas."
+                            },
+                            "missingCount": {
+                              "type": "integer"
+                            },
+                            "missingAmount": {
+                              "type": "number",
+                              "description": "Valor em reais, 2 casas."
+                            }
+                          },
+                          "required": [
+                            "paidCount",
+                            "paidAmount",
+                            "missingCount",
+                            "missingAmount"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Lista pronta para colar."
+                        }
+                      },
+                      "required": [
+                        "competence",
+                        "label",
+                        "paid",
+                        "missing",
+                        "totals",
+                        "text"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "competence": "2026-12",
+                    "label": "dezembro/2026",
+                    "paid": [
+                      {
+                        "clientId": "cmu1a2b3c0002xyz",
+                        "name": "Zeta Odonto",
+                        "modality": "TCV",
+                        "displayName": "TCV - Zeta Odonto",
+                        "amount": 800,
+                        "paid": 800,
+                        "open": 0,
+                        "dueDate": "2026-12-01"
+                      }
+                    ],
+                    "missing": [
+                      {
+                        "clientId": "cmu1a2b3c0001xyz",
+                        "name": "Face Love Estética",
+                        "modality": "MRR",
+                        "displayName": "MRR - Face Love Estética",
+                        "amount": 1500,
+                        "paid": 0,
+                        "open": 1500,
+                        "dueDate": "2026-12-10"
+                      }
+                    ],
+                    "totals": {
+                      "paidCount": 1,
+                      "paidAmount": 800,
+                      "missingCount": 1,
+                      "missingAmount": 1500
+                    },
+                    "text": "Quem pagou / quem falta — dezembro/2026\n…"
+                  },
+                  "meta": {
+                    "requestId": "n8n-exec-4812",
+                    "generatedAt": "2026-09-28T13:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/search": {
       "get": {
         "operationId": "search",
@@ -7208,6 +7804,62 @@
         "required": [
           "competence",
           "closing"
+        ]
+      },
+      "PaidMissingItem": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "modality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "MRR",
+              "TCV",
+              null
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "description": "\"TCV - Nome\" / \"MRR - Nome\"."
+          },
+          "amount": {
+            "type": "number",
+            "description": "Soma das cobranças do mês."
+          },
+          "paid": {
+            "type": "number",
+            "description": "Quanto já entrou."
+          },
+          "open": {
+            "type": "number",
+            "description": "Saldo em aberto."
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vencimento (o mais cedo em aberto, para quem falta).",
+            "format": "date"
+          }
+        },
+        "required": [
+          "clientId",
+          "name",
+          "modality",
+          "displayName",
+          "amount",
+          "paid",
+          "open",
+          "dueDate"
         ]
       },
       "SearchResult": {

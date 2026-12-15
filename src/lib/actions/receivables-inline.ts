@@ -7,7 +7,7 @@ import { revalidateAgency, revalidateFinance } from "@/lib/revalidate";
 import { tryPermission, NO_PERMISSION } from "@/lib/auth/viewer";
 import { parseBRL, toNumber as n } from "@/lib/format";
 import { getValidDueDateForMonth } from "@/lib/financial/due-date";
-import { auditUpdate } from "@/lib/audit";
+import { auditUpdate, auditCtxDeUsuario } from "@/lib/audit";
 import { auditRetrato } from "@/lib/audit-retrato";
 import { randomUUID } from "crypto";
 import type { ActionResult } from "./clients";
@@ -19,6 +19,11 @@ import type { ActionResult } from "./clients";
  * do cliente; o status é do recebimento do mês.
  */
 
+
+/** F3: contexto da trilha das edições inline (uma correlação por gesto). */
+function trilhaUI(v: { id?: string | null; email?: string | null }, motivo: string) {
+  return auditCtxDeUsuario(v, motivo, randomUUID());
+}
 
 function revalidateAll(clientId?: string) {
   revalidateAgency({ clientId });
@@ -47,7 +52,8 @@ export async function setClientPaymentDay(
   month: number,
   year: number
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.alterar_vencimento"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.alterar_vencimento");
+  if (!viewer) return NO_PERMISSION;
   try {
     if (!Number.isInteger(day) || day < 1 || day > 31)
       return { ok: false, error: "Dia de vencimento deve ser entre 1 e 31." };
@@ -55,19 +61,19 @@ export async function setClientPaymentDay(
     if (!client) return { ok: false, error: "Cliente não encontrado." };
 
     await prisma.client.update({ where: { id: clientId }, data: { paymentDay: day } });
+    const ctx = trilhaUI(viewer, "Dia de vencimento alterado na lista de Recebimentos");
+    await auditUpdate(prisma as any, "Client", clientId, { paymentDay: client.paymentDay }, { paymentDay: day }, ctx);
 
     const open = await openBillingOf(clientId, month, year);
     if (open) {
       const dueDate = getValidDueDateForMonth(year, month, day);
       const today = hojeCivil();
-      await prisma.billing.update({
-        where: { id: open.id },
-        data: {
-          dueDate,
-          status:
-            n(open.paidTotal) > 0 ? "PARTIAL" : dueDate < today ? "OVERDUE" : "PENDING",
-        },
-      });
+      const novo = {
+        dueDate,
+        status: (n(open.paidTotal) > 0 ? "PARTIAL" : dueDate < today ? "OVERDUE" : "PENDING") as any,
+      };
+      await prisma.billing.update({ where: { id: open.id }, data: novo });
+      await auditUpdate(prisma as any, "Billing", open.id, { dueDate: open.dueDate, status: open.status }, novo, ctx);
     }
     revalidateAll(clientId);
     return { ok: true };
@@ -86,7 +92,8 @@ export async function setClientChargeAmount(
   month: number,
   year: number
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const amount = parseBRL(amountRaw);
     if (!Number.isFinite(amount) || amount <= 0)
@@ -105,6 +112,9 @@ export async function setClientChargeAmount(
       where: { id: clientId },
       data: { monthlyValue: amount },
     });
+    const ctx = trilhaUI(viewer, "Valor alterado na lista de Recebimentos");
+    await auditUpdate(prisma as any, "Client", clientId,
+      { monthlyValue: client.monthlyValue == null ? null : n(client.monthlyValue) }, { monthlyValue: amount }, ctx);
     if (open) {
       // Valor igual ao já recebido = quitada. Sem isto a cobrança ficava
       // PARTIAL com saldo zero — presa: o "Pago" recusava (sem saldo) e ela
@@ -120,12 +130,13 @@ export async function setClientChargeAmount(
         });
         paidAt = ultimo?.paidAt ?? hojeCivilParaGravar();
       }
-      await prisma.billing.update({
-        where: { id: open.id },
-        data: quitada
-          ? { amount, status: "PAID", paidAt, collectionStatus: "PAID" }
-          : { amount },
-      });
+      const novo: Record<string, unknown> = quitada
+        ? { amount, status: "PAID", paidAt, collectionStatus: "PAID" }
+        : { amount };
+      await prisma.billing.update({ where: { id: open.id }, data: novo as any });
+      await auditUpdate(prisma as any, "Billing", open.id,
+        { amount: n(open.amount), status: open.status, paidAt: open.paidAt, collectionStatus: open.collectionStatus },
+        novo, ctx);
     }
     revalidateAll(clientId);
     return { ok: true };
@@ -143,7 +154,8 @@ export async function setClientContractMonths(
   clientId: string,
   months: number | null | typeof PRAZO_INDETERMINADO
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const indeterminado = months === PRAZO_INDETERMINADO;
     const meses = indeterminado ? null : (months as number | null);
@@ -159,16 +171,17 @@ export async function setClientContractMonths(
     // mudou o prazo, refaz a expectativa. Sem prazo ou indeterminado, não há
     // expectativa automática.
     const mudou = client.contractMonths !== meses || client.contractIndefinite !== indeterminado;
-    await prisma.client.update({
-      where: { id: clientId },
-      data: {
-        contractMonths: meses,
-        contractIndefinite: indeterminado,
-        ...(mudou
-          ? { expectedRenewalAt: indeterminado ? null : expectationFromBase(client.startedAt, meses) }
-          : {}),
-      },
-    });
+    const novo = {
+      contractMonths: meses,
+      contractIndefinite: indeterminado,
+      ...(mudou
+        ? { expectedRenewalAt: indeterminado ? null : expectationFromBase(client.startedAt, meses) }
+        : {}),
+    };
+    await prisma.client.update({ where: { id: clientId }, data: novo });
+    await auditUpdate(prisma as any, "Client", clientId,
+      { contractMonths: client.contractMonths, contractIndefinite: client.contractIndefinite, expectedRenewalAt: client.expectedRenewalAt },
+      novo, trilhaUI(viewer, "Prazo do contrato alterado na lista de Recebimentos"));
     if (indeterminado && !client.contractIndefinite) {
       const { liberarTerminoDosContratos } = await import("@/lib/services/lifecycle");
       await liberarTerminoDosContratos(clientId);
@@ -198,7 +211,8 @@ export async function setMonthChargeStatus(
   billingId: string,
   status: MonthChargeStatus
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const b = await prisma.billing.findUnique({ where: { id: billingId } });
     if (!b) return { ok: false, error: "Cobrança não encontrada." };
@@ -252,6 +266,9 @@ export async function setMonthChargeStatus(
             };
 
     await prisma.billing.update({ where: { id: b.id }, data });
+    await auditUpdate(prisma as any, "Billing", b.id,
+      { status: b.status, collectionStatus: b.collectionStatus }, data,
+      trilhaUI(viewer, "Status alterado na lista de Recebimentos"));
     if (status === "DELINQUENT") {
       await prisma.collectionHistory.create({
         data: {
@@ -483,6 +500,9 @@ export async function addPastDelinquency(formData: FormData): Promise<ActionResu
         notes,
       },
     });
+    const { auditEvent } = await import("@/lib/audit");
+    await auditEvent(prisma as any, "Billing", billing.id, "CREATE",
+      trilhaUI(viewer, `Inadimplência anterior ${String(refMonth).padStart(2, "0")}/${refYear} registrada`));
     await prisma.collectionHistory.create({
       data: {
         billingId: billing.id,

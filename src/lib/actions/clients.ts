@@ -8,6 +8,8 @@ import { parseBRL, parseDateBR, clean } from "@/lib/format";
 import { registrarPerdaDeCliente, salvarCliente, type ClientInput } from "@/lib/services/client-service";
 import { domainContextFor } from "@/lib/auth/domain-session";
 import { domainActor, statusCapabilities } from "@/lib/engines/domain";
+import { auditEvent, auditUpdate, auditCtxDeUsuario, paraTrilha } from "@/lib/audit";
+import { randomUUID } from "node:crypto";
 import {
   PRAZO_INDETERMINADO, expectationInMonth, parseCompetenceKey,
 } from "@/lib/renewal-expectation";
@@ -284,20 +286,23 @@ export async function setClientLossReason(
   clientId: string,
   reason: string
 ): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.alterar_status"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.alterar_status");
+  if (!viewer) return NO_PERMISSION;
   try {
     const text = reason.trim();
     if (!text) return { ok: true };
     const last = await prisma.clientLoss.findFirst({
       where: { clientId },
       orderBy: { lostAt: "desc" },
-      select: { id: true },
+      select: { id: true, reason: true },
     });
     if (!last) return { ok: false, error: "Registro de perda não encontrado." };
     await prisma.clientLoss.updateMany({
       where: { id: last.id },
       data: { reason: text },
     });
+    await auditUpdate(prisma as any, "ClientLoss", last.id, { reason: last.reason }, { reason: text },
+      auditCtxDeUsuario(viewer, "Motivo da perda"));
     revalidateAgency();
     return { ok: true };
   } catch (e: any) {
@@ -305,12 +310,29 @@ export async function setClientLossReason(
   }
 }
 
+const CAMPOS_MODALIDADE = ["modality", "monthlyValue", "totalContractValue", "paymentDay"] as const;
+
+// "use server": só funções async podem ser exportadas.
+const MSG_MRR_PARA_TCV =
+  "Cliente MRR vira TCV pelo cadastro: abra o cliente (Editar), escolha TCV e confirme a prévia de “Mudar para TCV” — o contrato MRR é encerrado e as mensalidades futuras são canceladas no mesmo passo.";
+
+/** Cliente é MRR hoje (campo ou contrato MRR ativo)? */
+async function eraMrr(clientId: string, modality: string | null): Promise<boolean> {
+  if (modality === "MRR") return true;
+  const contrato = await prisma.contract.findFirst({
+    where: { clientId, type: "MRR", status: "ACTIVE" },
+    select: { id: true },
+  });
+  return !!contrato;
+}
+
 /** Modalidade de faturamento (MRR/TCV) — edição inline na carteira. */
 export async function setClientModality(
   id: string,
   modality: string | null
 ): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const value =
       modality == null || modality === ""
@@ -318,10 +340,16 @@ export async function setClientModality(
         : z.nativeEnum(ClientModality).parse(modality);
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) return { ok: false, error: "Cliente não encontrado." };
+    const antes = paraTrilha(existing as any, CAMPOS_MODALIDADE);
     // Mesmas regras do cadastro (auditoria 25/09/2026): TCV exige valor total
     // e prazo — sem eles o cliente nunca aparece em Renovações — e TCV não tem
     // mensalidade nem dia recorrente. Faltando dado, o caminho é o formulário.
     if (value === "TCV") {
+      // Fase 4 (pendência 3b): MRR → TCV só pelo fluxo da ficha (prévia,
+      // encerramento do contrato MRR, mensalidades futuras canceladas,
+      // contrato e cobrança TCV). Trocar só o campo deixava o contrato MRR
+      // ativo gerando mensalidade.
+      if (await eraMrr(id, existing.modality)) return { ok: false, error: MSG_MRR_PARA_TCV };
       if (!(Number(existing.totalContractValue) > 0) || !existing.contractMonths)
         return {
           ok: false,
@@ -344,6 +372,9 @@ export async function setClientModality(
     } else {
       await prisma.client.update({ where: { id }, data: { modality: null } });
     }
+    const depois = await prisma.client.findUnique({ where: { id } });
+    await auditUpdate(prisma as any, "Client", id, antes, paraTrilha(depois as any, CAMPOS_MODALIDADE),
+      auditCtxDeUsuario(viewer, "Modalidade alterada na carteira"));
     revalidateAgency({ clientId: id });
     return { ok: true };
   } catch (e: any) {
@@ -434,7 +465,8 @@ export async function setClientMonthlyValue(
   id: string,
   raw: string
 ): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const value = raw && raw.trim() ? parseBRL(raw) : null;
     if (value != null && value < 0)
@@ -447,6 +479,9 @@ export async function setClientMonthlyValue(
         error: "Cliente TCV não tem mensalidade — o valor dele é o total do contrato (Editar).",
       };
     await prisma.client.update({ where: { id }, data: { monthlyValue: value } });
+    await auditUpdate(prisma as any, "Client", id,
+      paraTrilha(existing as any, ["monthlyValue"]), { monthlyValue: value },
+      auditCtxDeUsuario(viewer, "Mensalidade alterada na carteira"));
     revalidateAgency({ clientId: id });
     return { ok: true };
   } catch (e: any) {
@@ -463,7 +498,8 @@ export async function setClientRenewalExpectation(
   id: string,
   competence: string | null
 ): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) return { ok: false, error: "Cliente não encontrado." };
@@ -474,6 +510,9 @@ export async function setClientRenewalExpectation(
       value = expectationInMonth(ym, existing.startedAt);
     }
     await prisma.client.update({ where: { id }, data: { expectedRenewalAt: value } });
+    await auditUpdate(prisma as any, "Client", id,
+      { expectedRenewalAt: existing.expectedRenewalAt }, { expectedRenewalAt: value },
+      auditCtxDeUsuario(viewer, "Expectativa de renovação alterada na carteira"));
     revalidateAgency({ clientId: id });
     return { ok: true };
   } catch (e: any) {
@@ -510,7 +549,8 @@ export async function bulkUpdateClients(input: {
   modality?: string | null;
   paymentDay?: number | null;
 }): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const parsed = BulkSchema.parse({
       ids: input.ids,
@@ -568,6 +608,31 @@ export async function bulkUpdateClients(input: {
     if (Object.keys(data).length === 0 && agendar === undefined && !parsed.status)
       return { ok: false, error: "Nada para atualizar." };
 
+    // Fase 4 (pendência 3b): TCV em massa recusa o lote se algum selecionado
+    // for MRR — a troca MRR → TCV passa pelo fluxo da ficha, cliente a cliente.
+    if (data.modality === "TCV") {
+      const mrr = await prisma.client.findMany({
+        where: {
+          id: { in: parsed.ids },
+          OR: [{ modality: "MRR" }, { contracts: { some: { type: "MRR", status: "ACTIVE" } } }],
+        },
+        select: { name: true },
+        take: 5,
+      });
+      if (mrr.length > 0)
+        return {
+          ok: false,
+          error: `Nada foi alterado. ${mrr.map((c) => c.name).join(", ")}${mrr.length === 5 ? "…" : ""}: ${MSG_MRR_PARA_TCV}`,
+        };
+    }
+
+    // F3: retrato dos campos que o lote mexe, para a trilha campo a campo.
+    const camposLote = [...Object.keys(data), ...(agendar !== undefined ? ["expectedRenewalAt"] : [])];
+    const antesLote = camposLote.length
+      ? await prisma.client.findMany({ where: { id: { in: parsed.ids } } })
+      : [];
+    const cid = randomUUID();
+
     // Status em massa: cliente a cliente, pelo caminho único de transição —
     // perda registrada só para quem muda, churnedAt de quem JÁ tinha saído
     // preservado, relação/termo/cobranças futuras acompanhando.
@@ -595,6 +660,15 @@ export async function bulkUpdateClients(input: {
           where: { id: c.id },
           data: { expectedRenewalAt: agendar ? expectationInMonth(agendar, c.startedAt) : null },
         });
+      }
+    }
+    if (antesLote.length) {
+      const depoisLote = await prisma.client.findMany({ where: { id: { in: antesLote.map((c) => c.id) } } });
+      const porId = new Map(depoisLote.map((c) => [c.id, c]));
+      for (const a of antesLote) {
+        await auditUpdate(prisma as any, "Client", a.id,
+          paraTrilha(a as any, camposLote), paraTrilha(porId.get(a.id) as any, camposLote),
+          auditCtxDeUsuario(viewer, "Edição em massa na carteira", cid));
       }
     }
     revalidateAgency();
@@ -640,7 +714,8 @@ const ContactSchema = z.object({
 });
 
 export async function saveClientContact(formData: FormData): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const parsed = ContactSchema.parse({
       id: clean(formData.get("id")) ?? undefined,
@@ -684,8 +759,12 @@ export async function saveClientContact(formData: FormData): Promise<ActionResul
       });
       if (!existing) return { ok: false, error: "Contato não encontrado." };
       await prisma.clientContact.update({ where: { id: parsed.id }, data });
+      await auditUpdate(prisma as any, "ClientContact", parsed.id,
+        paraTrilha(existing as any, Object.keys(data)), data, auditCtxDeUsuario(viewer, "Contato editado"));
     } else {
-      await prisma.clientContact.create({ data });
+      const criado = await prisma.clientContact.create({ data });
+      await auditEvent(prisma as any, "ClientContact", criado.id, "CREATE",
+        auditCtxDeUsuario(viewer, `Contato cadastrado: ${data.name}`));
     }
 
     revalidateAgency({ clientId: parsed.clientId });
@@ -697,11 +776,18 @@ export async function saveClientContact(formData: FormData): Promise<ActionResul
 }
 
 export async function deleteClientContact(id: string): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const existing = await prisma.clientContact.findUnique({ where: { id } });
     if (!existing) return { ok: false, error: "Contato não encontrado." };
-    await prisma.clientContact.deleteMany({ where: { id } });
+    // F3: o retrato do contato vai para a trilha ANTES de apagar.
+    const { auditRetrato } = await import("@/lib/audit-retrato");
+    await prisma.$transaction(async (tx) => {
+      await auditRetrato(tx as any, "ClientContact", id, "DELETE", { antes: existing as any },
+        auditCtxDeUsuario(viewer, `Contato excluído: ${existing.name}`));
+      await tx.clientContact.deleteMany({ where: { id } });
+    });
     revalidateAgency({ clientId: existing.clientId });
     return { ok: true };
   } catch (e: any) {
@@ -718,7 +804,8 @@ export async function setClientQuickNotes(
   clientId: string,
   notes: string
 ): Promise<ActionResult> {
-  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const client = await prisma.client.findFirst({ where: { id: clientId } });
     if (!client) return { ok: false, error: "Cliente não encontrado." };
@@ -727,6 +814,8 @@ export async function setClientQuickNotes(
       where: { id: clientId },
       data: { notes: text || null },
     });
+    await auditUpdate(prisma as any, "Client", clientId, { notes: client.notes }, { notes: text || null },
+      auditCtxDeUsuario(viewer, "Observação da carteira"));
     revalidateAgency({ clientId });
     return { ok: true };
   } catch (e: any) {

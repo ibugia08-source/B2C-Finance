@@ -250,6 +250,16 @@ describe("regras do cadastro valem na edição direta", () => {
     await asOwner(owner, async () =>
       prisma.client.update({ where: { id: c.id }, data: { totalContractValue: 9000, contractMonths: 12 } })
     );
+    // MUDANÇA INTENCIONAL (fase 4, pendência 3b): cliente MRR não vira TCV
+    // pela célula — só pelo fluxo "Mudar para TCV" da ficha (prévia,
+    // encerramento do contrato MRR e das mensalidades futuras).
+    const mrr = await asOwner(owner, async () => acoes.setClientModality(c.id, "TCV"));
+    expect(mrr.ok).toBe(false);
+    expect((mrr as any).error).toMatch(/Mudar para TCV/);
+    const lote = await asOwner(owner, async () => acoes.bulkUpdateClients({ ids: [c.id], modality: "TCV" }));
+    expect(lote.ok).toBe(false);
+    // Sem modalidade (lead/legado), com valor total e prazo, a célula segue valendo.
+    await asOwner(owner, async () => prisma.client.update({ where: { id: c.id }, data: { modality: null } }));
     expect((await asOwner(owner, async () => acoes.setClientModality(c.id, "TCV"))).ok).toBe(true);
     const lido = await runWithoutScope(async () =>
       prisma.client.findUniqueOrThrow({ where: { id: c.id }, select: { monthlyValue: true, paymentDay: true } })

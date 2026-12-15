@@ -1,6 +1,6 @@
 {
   "catalog": "b2c-finance-knowledge",
-  "version": "1.0.0+c9fc52652737",
+  "version": "1.0.0+48bdb8714c66",
   "principle": "RAG = conhecimento e documentação. API = dados atuais e verdade operacional. Nenhum trecho desta base é fonte de saldo, MRR, clientes ativos, recebimentos, despesas, status atual ou inadimplência.",
   "collection": "b2c_finance_conhecimento",
   "embedding": {
@@ -79,8 +79,8 @@
       "titulo": "API B2C Finance V1",
       "categoria": "api",
       "atualizado_em": "2026-09-29",
-      "sha256": "a282e1a720804d4cff084bb1d7c48d5c84bef54d56f4beb9c6ed02eda5115c53",
-      "trechos": 31
+      "sha256": "2636c6af436546eec592226a35237e698c607f398c0c62670ab96956d069a88b",
+      "trechos": 32
     }
   ],
   "trechos": [
@@ -1087,7 +1087,7 @@
     },
     {
       "id": "api#007",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints\n\n| Método e rota | Scope |\n|---|---|\n| `GET /health` | — (qualquer token válido) |\n| `GET /me` | — |\n| `GET /dashboard/summary` | `dashboard.read` |\n| `GET /clients` · `GET /clients/:id` | `clients.read` |\n| `GET /clients/:id/status-history` | `client_status.read` |\n| `GET /receivables` · `GET /receivables/:id` | `receivables.read` |\n| `GET /expenses` · `GET /expenses/:id` · `GET /expenses/overdue` | `expenses.read` |\n| `GET /cash/summary` | `cash.read` |\n| `GET /upsells` | `upsells.read` |\n| `GET /routine/daily` | `routine.read` |\n| `GET /reports/daily` · `GET /reports/monthly` | `reports.read` (as seções dependem de outros scopes; ver 3.9) |\n| `GET /search` | `clients.read` (com `type=client`) |",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints\n\n| Método e rota | Scope |\n|---|---|\n| `GET /health` | — (qualquer token válido) |\n| `GET /me` | — |\n| `GET /dashboard/summary` | `dashboard.read` |\n| `GET /clients` · `GET /clients/:id` | `clients.read` |\n| `GET /clients/:id/status-history` | `client_status.read` |\n| `GET /receivables` · `GET /receivables/:id` | `receivables.read` |\n| `GET /expenses` · `GET /expenses/:id` · `GET /expenses/overdue` | `expenses.read` |\n| `GET /cash/summary` | `cash.read` |\n| `GET /upsells` | `upsells.read` |\n| `GET /routine/daily` | `routine.read` |\n| `GET /reports/daily` · `GET /reports/monthly` | `reports.read` (as seções dependem de outros scopes; ver 3.9) |\n| `GET /reports/recebimentos-mes` · `GET /reports/pagou-falta` (12/2026) | `reports.read` **+** `receivables.read` |\n| `GET /reports/clientes-ativos` (12/2026) | `reports.read` **+** `clients.read` |\n| `GET /search` | `clients.read` (com `type=client`) |",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1308,6 +1308,19 @@
     },
     {
       "id": "api#024",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.10.1 Listas no formato do Israel (12/2026, só leitura)\n\nTrês leituras com os **mesmos números e o mesmo texto** das \"Listas do mês\" de `/cobrancas` e dos relatórios `recebimentos-mensal`, `clientes-ativos-mes` e `pagou-falta-mes` de `/relatorios` (funções puras em `src/lib/listas-israel.ts`; cargas em `src/lib/services/listas-do-mes.ts` e na fonte única `src/lib/metrics/recebimentos-mes.ts`). Todas aceitam `?competence=AAAA-MM` (padrão: a atual) e devolvem `text`, o texto do botão \"Copiar lista\", pronto para colar no WhatsApp/Telegram. Diferente dos relatórios 3.10, aqui não há seção a omitir: sem o scope da área a resposta é `403 insufficient_scope`.\n| Endpoint | Conteúdo | Scopes |\n|---|---|---|\n| `GET /reports/recebimentos-mes` | `lines[]` com `key`/`label`/`value` na ordem: `esperado`, `recebidoReferenteAoMes`, `recuperacaoInadimplentes`, `outrosRecebimentos`, `inadimplentes`, `aindaAberto` | `reports.read` + `receivables.read` |\n| `GET /reports/clientes-ativos` | `clients[]` (`id`, `name`, `modality`, `displayName` = \"TCV - Nome\"/\"MRR - Nome\", `value` = mensalidade MRR ou total TCV do cadastro) e `totals` (`count`, `mrr.count/monthlyAmount`, `tcv.count/contractAmount`, `withoutModality`). Ativo = gera receita na competência pela linha do tempo de status | `reports.read` + `clients.read` |\n| `GET /reports/pagou-falta` | `paid[]` e `missing[]` por cliente (`amount`, `paid`, `open`, `dueDate`), `totals`. Só cobranças de receita da competência, sem canceladas e renegociadas. Não é a inadimplência de todos os meses (essa é `GET /receivables/delinquency`) | `reports.read` + `receivables.read` |\nNenhum contrato existente mudou; são só acréscimos.",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "3. Endpoints › 3.10.1 Listas no formato do Israel (12/2026, só leitura)",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#025",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.11 `GET /search?q=…&type=client`\n\nServe para o agente descobrir de qual cliente o usuário está falando. Exemplo: `GET /search?q=face%20love&type=client`.\n| Parâmetro | Descrição |\n|---|---|\n| `q` | De 2 a 100 caracteres. |\n| `type` | `client` (padrão). É o único tipo nesta versão. |\n| `limit` | De 1 a 25 (padrão 10). |\n- **Casamento:**\n  - Considera nome, razão social e documento.\n  - **Ignora acento, maiúsculas e espaços:** `facelove estetica` acha \"Face Love Estética\".\n  - Para o documento, bastam 4 dígitos ou mais.\n- **Ordem:** por relevância (`score` de 0 a 100) e, em empate, por nome.\n- **Resultado:** traz só o necessário para desambiguar:\n```json\n{ \"type\": \"client\", \"id\": \"cm…\", \"name\": \"Face Love Estética\", \"legalName\": \"Face Love Clínica Ltda\",\n  \"document\": \"**.***.***/0001-90\", \"status\": { \"code\": \"ACTIVE\", \"label\": \"Ativo\" }, \"modality\": \"MRR\", \"score\": 90 }\n```\n- **Status:** o `status` é o de **hoje**.\n- **Máscara do documento:** o CNPJ mostra filial e dígitos verificadores; o CPF mostra só os dígitos verificadores.\n- **Total:** `meta.total` diz quantos clientes casaram. Se houver vários, o agente deve perguntar ao usuário qual deles.",
       "metadata": {
         "docId": "api",
@@ -1320,7 +1333,7 @@
       }
     },
     {
-      "id": "api#025",
+      "id": "api#026",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\nToda escrita:\n- exige o **scope** próprio e o header **`Idempotency-Key`**;\n- roda no **dono da integração**:\n  - `ownerId` no corpo é recusado (400);\n  - id de outro dono dá 404;\n- chama a **mesma função de domínio da tela**;\n- grava o **AuditLog** (diferença campo a campo) e a linha em **Atividades da IA/API**;\n- devolve a **entidade resultante**;\n- **invalida o cache** das telas afetadas.\nOs corpos são validados com Zod em modo estrito: campo desconhecido dá 400. Os schemas e exemplos completos estão na OpenAPI (`/api/docs`).\n| Método e rota | Scope | Função de domínio | Resposta |\n|---|---|---|---|\n| `POST /clients` | `clients.create` | `salvarCliente` (duplicidade, MRR/TCV, contrato e cobranças) | 201, com o cliente (igual a `GET /clients/:id`) |\n| `PATCH /clients/:id` | `clients.update` | `salvarCliente` (sem mudar status) | 200, com o cliente |\n| `POST /clients/:id/status-changes` | `client_status.write` | `changeClientStatus` (linha do tempo) | 201, com `change` e `statusHistory` |\n| `POST /receivables/:id/payments` | `receivables.register_payment` | `registerPayment` (motor de Recebimentos) | 201, com `payment` e `receivable` |\n| `POST /expenses` | `expenses.create` | `salvarDespesa` | 201, com a despesa |\n| `PATCH /expenses/:id` | `expenses.update` | `salvarDespesa` | 200, com a despesa |\n| `POST /expenses/:id/pay` | `expenses.pay` | `pagarDespesa` (motor) | 200, com `alreadyPaid`, `fullyPaid` e `expense` |\n**`POST /expenses/:id/pay` (corpo opcional, 12/2026).** Sem corpo (ou `{}`), o comportamento é o de sempre: paga o saldo inteiro, com a data de hoje, mantendo a forma de pagamento já gravada. Campos opcionais:",
       "metadata": {
         "docId": "api",
@@ -1333,7 +1346,7 @@
       }
     },
     {
-      "id": "api#026",
+      "id": "api#027",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n- `paidAt` (`AAAA-MM-DD`): data do pagamento. Não pode ser futura.\n- `paidAmount`: valor pago agora. Menor que o saldo = **pagamento parcial**: a despesa continua `pendente`, `fullyPaid` vem `false` e `expense.openAmount` mostra o que falta. Pagamentos parciais se somam. Acima do saldo → 422.\n- `method`: `cartao`, `pix`, `debito`, `boleto` ou `dinheiro`. Sem ele, a forma já gravada fica.\n`POST /expenses` e `PATCH /expenses/:id` passaram a gravar o `AuditLog` dentro de `salvarDespesa` (a mesma trilha da tela); a edição não sobrescreve mais a forma de pagamento.\n| `POST /upsells` | `upsells.create` | `salvarUpsell` | 201, com a oportunidade |\n| `PATCH /upsells/:id` | `upsells.update` | `salvarUpsell` | 200, com a oportunidade |\n| `POST /routine/actions/:id/complete` | `routine.write` | `concluirAcaoDaRotina` | 200, com a ação |\n`GET /upsells/:id` (`upsells.read`) também entrou, para ler o que foi escrito.\n**Fora da V1, de propósito:**\n- `DELETE` de qualquer coisa (clientes, cobranças, despesas, pagamentos);\n- reabrir competência;\n- gerir usuários e permissões;\n- decidir o funil do upsell (Vendido/Recusado lança ou cancela cobrança e pede a pergunta da tela);\n- despesa de cartão;\n- editar despesa paga ou a série de uma recorrência.\n**Status do cliente:**\n- **Nunca** muda por `PATCH /clients/:id`. O campo `status` no PATCH responde 400 e aponta para `POST /clients/:id/status-changes`.\n- O corpo da alteração é `{ \"status\": \"INACTIVE\", \"effectiveFrom\": \"2026-10-01\", \"reason\": \"…\" }`, e a mudança entra na linha do tempo:",
       "metadata": {
         "docId": "api",
@@ -1346,7 +1359,7 @@
       }
     },
     {
-      "id": "api#027",
+      "id": "api#028",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n| Vigência | O que acontece |\n|---|---|\n| Hoje | Vale já. |\n| Futura | Fica programada; o status de hoje não muda. |\n| Mês passado | Exige `\"allowRetroactive\": true`, porque reescreve a carteira daquele mês. |\n| Competência fechada | 422 `competence_closed`. |\n**Pagamento:** antes do motor, a API confere:\n| Verificação | Regra | Se falhar |\n|---|---|---|\n| Dono | A cobrança pertence ao dono da integração. | 404 |\n| Estado | Cobrança quitada, removida ou renegociada não recebe. | 422 `invalid_state` |\n| Valor | Maior que zero, com no máximo 2 casas. Valor acima do saldo só com `\"allowOverpayment\": true` (o excedente vira crédito do cliente, como na tela). | 400 / 422 |\n| Data | `paidAt` não pode ser futura. O padrão é hoje. | 422 |\n| Competência | O mês do caixa (o do pagamento) não pode estar fechado. | 422 `competence_closed` |\n| Duplicidade | Já existe pagamento com o mesmo valor e a mesma data nesta cobrança. Para registrar mesmo assim, envie `\"allowDuplicate\": true`. | 409 `possible_duplicate` |\nAlém dessas verificações:\n- O pagamento grava a identidade externa `api` + integração + Idempotency-Key, então a **trava única do banco** também impede o mesmo pedido de virar dois pagamentos.\n- O registro roda em **transação** no motor.\n**Upsell:**\n- **Campos:** `clientId`, `serviceId` ou `description`, `amount`, `responsibleId`, `expectedCloseDate`, `notes`, e `status` só do funil aberto (`OPPORTUNITY`, `NEGOTIATION`, `PAUSED`).\n- **`responsibleId`:** é o **colaborador** (o mesmo cadastro do responsável do cliente). O nome dele é gravado, e sem ele o responsável é herdado do cliente.\n- **Transação:** a oportunidade e os serviços dela são gravados na mesma transação.\n**Transações:**",
       "metadata": {
         "docId": "api",
@@ -1359,7 +1372,7 @@
       }
     },
     {
-      "id": "api#028",
+      "id": "api#029",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n- Pagamento, pagar despesa e alteração de status já eram transacionais nos motores.\n- Despesa com recorrência passou a nascer numa transação (antes, uma falha no meio deixava a série pela metade).\n- O cadastro de cliente segue a regra da tela: cadastro primeiro, relação e onboarding depois, sem derrubar o cadastro se esses complementos falharem.\n**Códigos de erro das escritas:** `idempotency_key_required`, `idempotency_key_reused`, `idempotency_in_progress`, `duplicate`, `possible_duplicate`, `invalid_state`, `competence_closed`, `retroactive_requires_confirmation`, `unprocessable`.",
       "metadata": {
         "docId": "api",
@@ -1372,7 +1385,7 @@
       }
     },
     {
-      "id": "api#029",
+      "id": "api#030",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.1 Quem está falando: identidade e delegação\n\n**Resolver quem fala:** `POST /integrations/resolve-identity`, com o scope `identities.resolve`. O corpo é só o canal e o identificador:\n| Canal | `externalIdentifier` | Exemplo |\n|---|---|---|\n| `TELEGRAM` | Telegram User ID (`message.from.id`), só dígitos. O @username é recusado (400): ele muda e não identifica ninguém. | `{ \"channel\": \"TELEGRAM\", \"externalIdentifier\": \"123456789\" }` |\n| `WHATSAPP` | Telefone como veio (a variante do nono dígito é aceita). | `{ \"channel\": \"WHATSAPP\", \"externalIdentifier\": \"+5571999990000\" }` |\n`userId`, `ownerId` ou qualquer outro campo no corpo dá 400. Quem decide o usuário é o vínculo, nunca o chamador.\n- **O que a API faz:** resolve pelo **vínculo** cadastrado em Configurações → Integrações → Canais (tabela `MessagingIdentity`, genérica por canal; `metadata` guarda só dados de exibição, como o @username).\n- **O que devolve:**\n  - `authorized: true` e `identityId`;\n  - o usuário (id, nome, papel);\n  - as permissões relevantes;\n  - `allowedScopes`, os scopes da integração ∩ o RBAC do usuário. Não existe scope por canal.\n- **Recusas:** sem vínculo, vínculo desativado ou usuário inativo dão 404 `identity_not_found`. Usuário restrito a uma agência dá 403 `agency_scope_not_supported`.\n- **Por que não devolve `ownerId`:** o dono já é o da integração (vem do token) e nunca é aceito de quem chama. Devolvê-lo só convidaria a reenviá-lo.\n**Agir em nome da pessoa:** mande `X-B2C-Identity: <identityId>` em qualquer rota. A API faz quatro coisas:",
       "metadata": {
         "docId": "api",
@@ -1385,7 +1398,7 @@
       }
     },
     {
-      "id": "api#030",
+      "id": "api#031",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.1 Quem está falando: identidade e delegação\n\n1. **Recarrega o vínculo** no workspace da integração e confere que ele e o usuário estão ativos.\n2. **Recorta os scopes** pelo RBAC do usuário (`SCOPE_REQUIRES_PERMISSIONS`, em `src/lib/api/scopes.ts`).\n   - Rota fora do que o usuário pode dá 403 `user_forbidden`.\n   - Nos relatórios, as seções que ele não vê entram em `omittedSections`.\n3. **Registra o usuário como ator** (`actorUserId`) em Atividades da IA/API, com a origem do header `X-B2C-Source` (`telegram`, `whatsapp`, `n8n`).\n4. **Recusa id inválido,** desativado ou de outro workspace (403 `invalid_identity`). Sem `identities.resolve` na integração, a resposta é 403.\n**Quem recebe relatórios e avisos:** `GET /integrations/recipients?channel=TELEGRAM&purpose=…`, também com `identities.resolve`.\n- `purpose`: `morning_report`, `evening_report` ou um aviso (`payment.received`, `receivable.overdue`, `client.renewal.upcoming`, `expense.due_soon`).\n- Devolve `today` e `timezone` (o fuso oficial da operação) e `recipients`: `identityId`, `externalIdentifier` (no Telegram, o chat privado) e `userName`.\n- Só entra quem tem a preferência **ligada** no vínculo (Configurações → Integrações → Canais → Envios; padrão desligado), com vínculo e usuário ativos e com o RBAC do conteúdo (relatório: `reports.read`; aviso: a leitura da área). Usuário restrito a uma agência fica de fora.\n- O relatório de cada pessoa é montado com `X-B2C-Identity` = o `identityId` dela, ou seja, com o RBAC dela.",
       "metadata": {
         "docId": "api",
@@ -1398,7 +1411,7 @@
       }
     },
     {
-      "id": "api#031",
+      "id": "api#032",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.2 Ações do agente com confirmação\n\nO agente (Telegram ou WhatsApp) não escreve direto. Ele propõe em `POST /agent/pending-actions`; a API monta a prévia a partir do estado atual e guarda a `PendingAction`, no canal do vínculo.\n| Canal | Como o usuário confirma | Corpo de `POST /agent/pending-actions/{id}/confirm` | `Idempotency-Key` |\n|---|---|---|---|\n| Telegram | Toque em **Confirmar** (botão com `confirm:<actionId>`) | `{ \"messageId\": \"<update_id>\", \"via\": \"button\" }` | `telegram:<update_id>:<actionId>` |\n| WhatsApp | \"SIM <código>\" | `{ \"messageId\": \"<id da mensagem>\", \"confirmationCode\": \"4821\" }` | `wa:<messageId>:<actionId>` |\n- `GET /agent/pending-actions/{id}` mostra a ação só ao usuário dela (outro usuário, vínculo ou workspace: 404); vencida aparece como `EXPIRED`. O Telegram consulta antes de confirmar ou cancelar pelo botão.\n- A confirmação por botão só vale para ação do canal TELEGRAM. O mesmo update repetido é replay; outro toque numa ação já decidida dá 409 `action_not_pending` e nunca executa de novo.\n- No Telegram, a resposta da proposta não traz o código.\n- **Limite por usuário do vínculo:** 20 propostas e 30 confirmações/cancelamentos por minuto. Acima disso, 429 `rate_limited` com `Retry-After: 60`. Soma-se ao limite por IP (120/min) do middleware.\n- **`meta.onBehalfOf.identityId`:** toda resposta de sucesso com `X-B2C-Identity` diz em nome de qual vínculo a API respondeu. Quem monta algo por pessoa, como o relatório do Telegram, deve conferir isso antes de entregar.\nA execução usa a **rota de escrita oficial**, com o RBAC do usuário do vínculo. As operações bloqueadas (excluir, reabrir competência, permissões, usuários, plano de contas) respondem 403 `operation_blocked`. Detalhes em [`docs/N8N_AGENT_WRITE_ACTIONS.md`](N8N_AGENT_WRITE_ACTIONS.md).",
       "metadata": {
         "docId": "api",

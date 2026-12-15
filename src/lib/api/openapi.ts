@@ -356,6 +356,12 @@ const SCHEMAS: Record<string, Obj> = {
     },
     ["competence", "closing"]
   ),
+  PaidMissingItem: obj({
+    clientId: str(), name: str(), modality: nulo(str(undefined, { enum: ["MRR", "TCV", null] })),
+    displayName: str("\"TCV - Nome\" / \"MRR - Nome\"."),
+    amount: dinheiro("Soma das cobranças do mês."), paid: dinheiro("Quanto já entrou."), open: dinheiro("Saldo em aberto."),
+    dueDate: nulo(data("Vencimento (o mais cedo em aberto, para quem falta).")),
+  }),
   SearchResult: obj({
     type: { const: "client" },
     id: str(), name: str(), legalName: nulo(str()),
@@ -981,6 +987,85 @@ const PATHS: Record<string, Obj> = {
     description: "Fechamento, indicadores, carteira por status NA competência, recebimentos e despesas. Competências passadas mostram o que valia nelas.",
     params: [refParam("Competence")],
     ok: sucesso(ref("MonthlyReport"), { metaExtra: obj({ omittedSections: arr(str()) }) }),
+  }),
+  // ----- F5 (12/2026): listas no formato do Israel, só leitura -----
+  "/reports/recebimentos-mes": op({
+    id: "getMonthReceiptsList", tag: "Relatórios", summary: "Recebimentos do mês (lista do Israel)", scope: "reports.read",
+    description:
+      "Os seis números da Gestão do Mês, na ordem do Israel: esperado, recebido referente ao mês, recuperação de inadimplentes, outros recebimentos, inadimplentes e ainda aberto. Fonte única de recebimentos (mesmo número da tela, do relatório `recebimentos-mensal` e de `data.receivables.receipts` em `/reports/monthly`). `text` = texto do botão \"Copiar lista\". **Também exige** `receivables.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str("AAAA-MM."), label: str("Ex.: dezembro/2026."),
+      lines: arr(obj({
+        key: str(undefined, { enum: ["esperado", "recebidoReferenteAoMes", "recuperacaoInadimplentes", "outrosRecebimentos", "inadimplentes", "aindaAberto"] }),
+        label: str(), value: dinheiro(),
+      })),
+      text: str("Lista pronta para colar no WhatsApp/Telegram."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        lines: [
+          { key: "esperado", label: "Esperado", value: 42000 },
+          { key: "recebidoReferenteAoMes", label: "Recebido referente ao mês", value: 30500 },
+          { key: "recuperacaoInadimplentes", label: "Recuperação de inadimplentes", value: 1200 },
+          { key: "outrosRecebimentos", label: "Outros recebimentos", value: 0 },
+          { key: "inadimplentes", label: "Inadimplentes", value: 3500 },
+          { key: "aindaAberto", label: "Ainda aberto", value: 8000 },
+        ],
+        text: "Recebimentos — dezembro/2026\n\nEsperado: R$ 42.000,00\n…",
+      },
+    }),
+  }),
+  "/reports/clientes-ativos": op({
+    id: "getActiveClientsList", tag: "Relatórios", summary: "Clientes ativos do mês (TCV - / MRR -)", scope: "reports.read",
+    description:
+      "Clientes que geram receita na competência, pela linha do tempo de status (mesma regra de /cobrancas e do relatório `clientes-ativos-mes`). `displayName` = \"TCV - Nome\" ou \"MRR - Nome\" (sem modalidade, só o nome). `value`: MRR = mensalidade do cadastro; TCV = valor total do contrato; null = não informado. Ordem: TCV, MRR, sem modalidade; A→Z. **Também exige** `clients.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str(), label: str(),
+      clients: arr(obj({
+        id: nulo(str()), name: str(), modality: nulo(str(undefined, { enum: ["MRR", "TCV", null] })),
+        displayName: str(), value: nulo(dinheiro()),
+      })),
+      totals: obj({
+        count: int(),
+        mrr: obj({ count: int(), monthlyAmount: dinheiro() }),
+        tcv: obj({ count: int(), contractAmount: dinheiro() }),
+        withoutModality: int(),
+      }),
+      text: str("Lista pronta para colar."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        clients: [
+          { id: "cmu1a2b3c0002xyz", name: "Zeta Odonto", modality: "TCV", displayName: "TCV - Zeta Odonto", value: 12000 },
+          { id: "cmu1a2b3c0001xyz", name: "Face Love Estética", modality: "MRR", displayName: "MRR - Face Love Estética", value: 1500 },
+        ],
+        totals: { count: 2, mrr: { count: 1, monthlyAmount: 1500 }, tcv: { count: 1, contractAmount: 12000 }, withoutModality: 0 },
+        text: "Clientes ativos — dezembro/2026 (2)\n\nTCV - Zeta Odonto — R$ 12.000,00\n…",
+      },
+    }),
+  }),
+  "/reports/pagou-falta": op({
+    id: "getPaidMissingList", tag: "Relatórios", summary: "Quem pagou / quem falta no mês", scope: "reports.read",
+    description:
+      "Cobranças de receita da competência (sem canceladas e renegociadas), agrupadas por cliente. Pagou = nenhuma cobrança com saldo; falta = alguma com saldo (`open`). `dueDate` dos que faltam = vencimento mais cedo em aberto; ordem por vencimento. Mesma carga do relatório `pagou-falta-mes`. **Também exige** `receivables.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str(), label: str(),
+      paid: arr(ref("PaidMissingItem")),
+      missing: arr(ref("PaidMissingItem")),
+      totals: obj({ paidCount: int(), paidAmount: dinheiro(), missingCount: int(), missingAmount: dinheiro() }),
+      text: str("Lista pronta para colar."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        paid: [{ clientId: "cmu1a2b3c0002xyz", name: "Zeta Odonto", modality: "TCV", displayName: "TCV - Zeta Odonto", amount: 800, paid: 800, open: 0, dueDate: "2026-12-01" }],
+        missing: [{ clientId: "cmu1a2b3c0001xyz", name: "Face Love Estética", modality: "MRR", displayName: "MRR - Face Love Estética", amount: 1500, paid: 0, open: 1500, dueDate: "2026-12-10" }],
+        totals: { paidCount: 1, paidAmount: 800, missingCount: 1, missingAmount: 1500 },
+        text: "Quem pagou / quem falta — dezembro/2026\n…",
+      },
+    }),
   }),
   "/search": op({
     id: "search", tag: "Busca", summary: "Desambiguar clientes pelo nome", scope: "clients.read",

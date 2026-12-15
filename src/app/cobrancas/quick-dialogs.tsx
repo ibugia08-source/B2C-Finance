@@ -19,6 +19,10 @@ import { saveIncome } from "@/lib/actions/incomes";
 import { saveExpense } from "@/lib/actions/expenses";
 import { generateApproveAndPayPayroll } from "@/lib/actions/payroll";
 import { EXPENSE_TYPE_LABEL } from "@/app/despesas/_meta";
+import { FORMAS_PAGAMENTO_FOLHA } from "@/lib/folha-regras";
+
+/** "Hoje" só como limite do campo, calculado no navegador ao abrir o diálogo. */
+const hojeInput = () => formatDateInputLocal(new Date());
 
 /**
  * Lançamentos RÁPIDOS da Gestão do Mês — a linha da planilha, não o
@@ -274,24 +278,45 @@ export function PagarFolhaButton({
           e quita as comissões aprovadas. Ajustes finos (bônus, descontos,
           adiantamentos) ficam na tela Folha.
         </p>
+        {/* Fase 4 (pendência 3d): data e forma informadas — nada de "hoje/Pix"
+            presumido. Mesmas regras da tela Folha (data não pode ser futura). */}
+        <form
+          id="pagar-folha-mes"
+          className="space-y-3"
+          action={(fd) =>
+            start(async () => {
+              setError(null);
+              const res = await generateApproveAndPayPayroll(month, year, {
+                pagoEm: String(fd.get("pagoEm") ?? ""),
+                formaPagamento: String(fd.get("formaPagamento") ?? ""),
+              });
+              if (res.ok) {
+                setOpen(false);
+                router.refresh();
+              } else setError(res.error);
+            })
+          }
+        >
+          <div>
+            <Label htmlFor="pf-data">Data do pagamento *</Label>
+            <Input id="pf-data" type="date" name="pagoEm" required max={hojeInput()} />
+          </div>
+          <div>
+            <Label htmlFor="pf-forma">Forma de pagamento *</Label>
+            <Select id="pf-forma" name="formaPagamento" defaultValue="" required>
+              <option value="" disabled>Escolha…</option>
+              {Object.entries(FORMAS_PAGAMENTO_FOLHA).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </Select>
+          </div>
+        </form>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>
             Cancelar
           </Button>
-          <Button
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                setError(null);
-                const res = await generateApproveAndPayPayroll(month, year);
-                if (res.ok) {
-                  setOpen(false);
-                  router.refresh();
-                } else setError(res.error);
-              })
-            }
-          >
+          <Button type="submit" form="pagar-folha-mes" disabled={pending}>
             {pending ? "Pagando…" : "Confirmar pagamento"}
           </Button>
         </DialogFooter>

@@ -112,6 +112,8 @@ O status do cliente tem vigência. A fonte é o histórico `ClientStatusHistory`
 | `GET /upsells` | `upsells.read` |
 | `GET /routine/daily` | `routine.read` |
 | `GET /reports/daily` · `GET /reports/monthly` | `reports.read` (as seções dependem de outros scopes; ver 3.9) |
+| `GET /reports/recebimentos-mes` · `GET /reports/pagou-falta` (12/2026) | `reports.read` **+** `receivables.read` |
+| `GET /reports/clientes-ativos` (12/2026) | `reports.read` **+** `clients.read` |
 | `GET /search` | `clients.read` (com `type=client`) |
 
 ### 3.1 `GET /health` e `GET /me`
@@ -301,6 +303,18 @@ Os relatórios exigem `reports.read`. **Cada seção** depende também do scope 
   | `receivables` | Contagem, totais e divisão por status | `receivables.read` |
   | `receipts` | **Adicionada em dez/2026.** Recebimentos da competência pela fonte única (`src/lib/metrics/recebimentos-mes.ts`), o mesmo número do Dashboard, da Gestão do Mês e do relatório de recebimentos: `expected`, `receivedForCompetence` (+ `receivedForCompetenceBreakdown`: `paidWithinMonth`, `paidLater`, `paidInAdvance`), `receivedInMonth`, `overdueRecovery`, `advances`, `otherReceipts` (`manualExtraRevenue`, `looseIncome`, `total`), `overdueOpen`, `stillOpen`, `settlementInstallments`, `overpaymentToCredit`, `bridge`, `grandTotal`, `legends` | `receivables.read` |
   | `expenses` | Total e divisão por status | `expenses.read` |
+
+### 3.10.1 Listas no formato do Israel (12/2026, só leitura)
+
+Três leituras com os **mesmos números e o mesmo texto** das "Listas do mês" de `/cobrancas` e dos relatórios `recebimentos-mensal`, `clientes-ativos-mes` e `pagou-falta-mes` de `/relatorios` (funções puras em `src/lib/listas-israel.ts`; cargas em `src/lib/services/listas-do-mes.ts` e na fonte única `src/lib/metrics/recebimentos-mes.ts`). Todas aceitam `?competence=AAAA-MM` (padrão: a atual) e devolvem `text`, o texto do botão "Copiar lista", pronto para colar no WhatsApp/Telegram. Diferente dos relatórios 3.10, aqui não há seção a omitir: sem o scope da área a resposta é `403 insufficient_scope`.
+
+| Endpoint | Conteúdo | Scopes |
+|---|---|---|
+| `GET /reports/recebimentos-mes` | `lines[]` com `key`/`label`/`value` na ordem: `esperado`, `recebidoReferenteAoMes`, `recuperacaoInadimplentes`, `outrosRecebimentos`, `inadimplentes`, `aindaAberto` | `reports.read` + `receivables.read` |
+| `GET /reports/clientes-ativos` | `clients[]` (`id`, `name`, `modality`, `displayName` = "TCV - Nome"/"MRR - Nome", `value` = mensalidade MRR ou total TCV do cadastro) e `totals` (`count`, `mrr.count/monthlyAmount`, `tcv.count/contractAmount`, `withoutModality`). Ativo = gera receita na competência pela linha do tempo de status | `reports.read` + `clients.read` |
+| `GET /reports/pagou-falta` | `paid[]` e `missing[]` por cliente (`amount`, `paid`, `open`, `dueDate`), `totals`. Só cobranças de receita da competência, sem canceladas e renegociadas. Não é a inadimplência de todos os meses (essa é `GET /receivables/delinquency`) | `reports.read` + `receivables.read` |
+
+Nenhum contrato existente mudou; são só acréscimos.
 
 ### 3.11 `GET /search?q=…&type=client`
 

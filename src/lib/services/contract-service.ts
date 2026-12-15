@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ContractStatus, ContractType, RecurrenceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { type DomainContext, type DomainResult, inDomain } from "@/lib/engines/domain";
+import { auditEvent, auditUpdate, auditCtxDeDominio, paraTrilha } from "@/lib/audit";
 
 /**
  * CONTRATOS — regra de domínio (extraída de actions/contracts.ts em
@@ -101,18 +102,21 @@ export async function salvarContrato(
       if (contractId) {
         const existing = await prisma.contract.findUnique({ where: { id: contractId } });
         if (!existing) return { ok: false, error: "Contrato não encontrado." };
-        await prisma.contract.update({
-          where: { id: contractId },
-          data: {
-            ...data,
-            canceledAt:
-              parsed.status === "CANCELED" ? existing.canceledAt ?? new Date() : null,
-          },
-        });
+        const novo = {
+          ...data,
+          canceledAt:
+            parsed.status === "CANCELED" ? existing.canceledAt ?? new Date() : null,
+        };
+        await prisma.contract.update({ where: { id: contractId }, data: novo });
+        // F3: edição do contrato na trilha (só o que mudou).
+        await auditUpdate(prisma as any, "Contract", contractId,
+          paraTrilha(existing as any, Object.keys(novo)), paraTrilha(novo as any),
+          auditCtxDeDominio(ctx, "Contrato editado"));
         await prisma.contractService.deleteMany({ where: { contractId } });
       } else {
         const created = await prisma.contract.create({ data });
         contractId = created.id;
+        await auditEvent(prisma as any, "Contract", contractId, "CREATE", auditCtxDeDominio(ctx, "Contrato cadastrado"));
       }
       if (parsed.services.length > 0) {
         await prisma.contractService.createMany({
@@ -132,10 +136,10 @@ export async function encerrarContrato(ctx: DomainContext, id: string): Promise<
   return inDomain(ctx, async () => {
       const c = await prisma.contract.findUnique({ where: { id } });
       if (!c) return { ok: false, error: "Contrato não encontrado." };
-      await prisma.contract.update({
-        where: { id },
-        data: { status: "ENDED", endDate: c.endDate ?? new Date() },
-      });
+      const novo = { status: "ENDED" as const, endDate: c.endDate ?? new Date() };
+      await prisma.contract.update({ where: { id }, data: novo });
+      await auditUpdate(prisma as any, "Contract", id, { status: c.status, endDate: c.endDate }, novo,
+        auditCtxDeDominio(ctx, "Contrato encerrado"));
     return { ok: true, clientId: c.clientId };
   });
 }
@@ -145,10 +149,10 @@ export async function cancelarContrato(ctx: DomainContext, id: string): Promise<
   return inDomain(ctx, async () => {
       const c = await prisma.contract.findUnique({ where: { id } });
       if (!c) return { ok: false, error: "Contrato não encontrado." };
-      await prisma.contract.update({
-        where: { id },
-        data: { status: "CANCELED", canceledAt: new Date() },
-      });
+      const novo = { status: "CANCELED" as const, canceledAt: new Date() };
+      await prisma.contract.update({ where: { id }, data: novo });
+      await auditUpdate(prisma as any, "Contract", id, { status: c.status, canceledAt: c.canceledAt }, novo,
+        auditCtxDeDominio(ctx, "Contrato cancelado"));
       // As mensalidades que o contrato gerou para os meses SEGUINTES, ainda sem
       // pagamento, saem dos recebimentos (auditoria 25/09/2026). O mês corrente
       // e o que já tem pagamento ficam.

@@ -308,6 +308,12 @@ describe("'Todas as vencidas' = vencido do Caixa (mesma função)", () => {
     expect(l.projecao.despesasVencidasMesesAnteriores + l.projecao.despesasVencidasNoMes).toBeCloseTo(v.total, 2);
     expect(v.itens.find((i) => i.description === `Parcial ${TAG}`)?.saldo).toBe(200);
 
+    // Rotina do dia (fase 4, pendência 3a): mesma função, mesmo total e contagem.
+    const { montarRotinaDoDia } = await import("@/lib/services/daily-routine");
+    const rot = await montarRotinaDoDia(ctxDe(A));
+    expect(rot.payVencidos.length).toBe(v.quantidade);
+    expect(rot.pagVencidosTotal).toBeCloseTo(v.total, 2);
+
     const api = await chamar(overdueRoute.GET, "GET", "/expenses/overdue?pageSize=200");
     expect(api.status, JSON.stringify(api.body)).toBe(200);
     expect(api.body.meta.totals.openAmount).toBe(v.total);

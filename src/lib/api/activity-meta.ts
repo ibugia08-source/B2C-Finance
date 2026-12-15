@@ -61,6 +61,9 @@ export const API_READ_ACTIONS: Record<string, string> = {
   "routine.daily": "Consultou a rotina do dia",
   "reports.daily": "Gerou relatório do dia",
   "reports.monthly": "Gerou relatório do mês",
+  "reports.recebimentos_mes": "Consultou os recebimentos do mês (lista)",
+  "reports.clientes_ativos": "Consultou os clientes ativos do mês (lista)",
+  "reports.pagou_falta": "Consultou quem pagou e quem falta no mês",
 };
 
 export function actionLabel(action: string): string {

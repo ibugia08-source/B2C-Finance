@@ -18,7 +18,9 @@ const compLabel = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
  * de fora, com o motivo. A execução usa a mesma lista da prévia.
  * `clientIds` = escopo por cliente (ficha, linha de /cobrancas).
  */
-export function GenerateAllButton({ clientIds, label }: { clientIds?: string[]; label?: string } = {}) {
+export function GenerateAllButton({
+  clientIds, label, size,
+}: { clientIds?: string[]; label?: string; size?: "sm" | "default" } = {}) {
   const [open, setOpen] = useState(false);
   const [loading, startLoad] = useTransition();
   const [running, startRun] = useTransition();
@@ -87,8 +89,8 @@ export function GenerateAllButton({ clientIds, label }: { clientIds?: string[]; 
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button variant="outline" disabled={loading} onClick={abrir}>
-        <Receipt className="h-4 w-4 mr-1" />
+      <Button variant="outline" size={size} disabled={loading} onClick={abrir}>
+        <Receipt className={size === "sm" ? "h-3.5 w-3.5 mr-1" : "h-4 w-4 mr-1"} />
         {label ?? "Gerar cobranças do mês"}
       </Button>
       {msg && <p className="text-xs text-muted-foreground">{msg}</p>}

@@ -57,7 +57,10 @@ export function ModulosCard({ modulos }: { modulos: ModuloLinha[] }) {
         {modulos.map((m) => (
           <li key={m.chave} className="flex flex-wrap items-center justify-between gap-3 p-3">
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              {/* <div>, não <p>: o Badge renderiza <div>, e <div> dentro de <p>
+                  é HTML inválido — o navegador fecha o <p> antes e a hidratação
+                  do React quebra (erros #418/#422 em /configuracoes). */}
+              <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 {m.nome}
                 <Badge variant={m.visivel ? "default" : "outline"}>
                   {m.visivel ? "Visível" : "Oculto"}
@@ -65,7 +68,7 @@ export function ModulosCard({ modulos }: { modulos: ModuloLinha[] }) {
                 {m.rotas.length > 0 && (
                   <span className="text-caption text-muted-foreground">{m.rotas.join(", ")}</span>
                 )}
-              </p>
+              </div>
               <p className="text-caption text-muted-foreground">
                 {m.descricao}
                 {m.ocultoPorPadrao ? " Oculto por padrão." : ""}

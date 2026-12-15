@@ -14,6 +14,7 @@ import { formatBRL, parseBRL, parseDateBR, toNumber as n, clean, formatDateBR } 
 import type { ActionResult } from "./clients";
 import { hojeCivil, hojeCivilParaGravar, mesCivilAtual } from "@/lib/civil-date";
 import { MONEY_EPSILON } from "@/lib/billing-status";
+import { auditEvent, auditUpdate, auditCtxDeUsuario, paraTrilha } from "@/lib/audit";
 
 
 function revalidateBilling(clientId?: string) {
@@ -38,7 +39,8 @@ const BillingSchema = z.object({
 });
 
 export async function saveBilling(formData: FormData): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const comp = clean(formData.get("competence")) ?? ""; // "YYYY-MM"
     const [cy, cm] = comp.split("-").map(Number);
@@ -105,7 +107,7 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
         };
       const quitada = pago > MONEY_EPSILON && data.amount <= pago + MONEY_EPSILON;
       // Reavalia vencida/pendente ao trocar o vencimento (mantém PARTIAL).
-      const status = quitada
+      const status: BillingStatus = quitada
         ? "PAID"
         : existing.status === "PARTIAL" || pago > MONEY_EPSILON
           ? "PARTIAL"
@@ -121,19 +123,23 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
         });
         paidAt = ultimo?.paidAt ?? hojeCivilParaGravar();
       }
-      await prisma.billing.update({
-        where: { id: billingId },
-        data: {
-          ...data,
-          status,
-          ...(quitada ? { paidAt, collectionStatus: "PAID" as const } : {}),
-        },
-      });
+      const novo = {
+        ...data,
+        status,
+        ...(quitada ? { paidAt, collectionStatus: "PAID" as const } : {}),
+      };
+      await prisma.billing.update({ where: { id: billingId }, data: novo });
+      // F3: edição manual da cobrança na trilha (só o que mudou).
+      await auditUpdate(prisma as any, "Billing", billingId,
+        paraTrilha(existing as any, Object.keys(novo)), novo,
+        auditCtxDeUsuario(viewer, "Cobrança editada"));
     } else {
       const created = await prisma.billing.create({
         data: { ...data, status: data.dueDate < today ? "OVERDUE" : "PENDING" },
       });
       billingId = created.id;
+      await auditEvent(prisma as any, "Billing", billingId, "CREATE",
+        auditCtxDeUsuario(viewer, "Cobrança criada manualmente"));
       await prisma.collectionHistory.create({
         data: { billingId, clientId: data.clientId, status: "NOT_CONTACTED", message: "Cobrança criada manualmente." },
       });
@@ -422,6 +428,9 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
         },
       });
       billingId = canceledMarker.id;
+      await auditUpdate(prisma as any, "Billing", billingId,
+        { status: "CANCELED" }, { status: restoredStatus, amount: parsed.amount },
+        auditCtxDeUsuario(viewer, `Recolocado no mês ${compLabel}`));
     } else {
       const created = await prisma.billing.create({
         data: {
@@ -437,6 +446,8 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
         },
       });
       billingId = created.id;
+      await auditEvent(prisma as any, "Billing", billingId, "CREATE",
+        auditCtxDeUsuario(viewer, `Incluído no mês ${compLabel}`));
     }
     await prisma.collectionHistory.create({
       data: {
@@ -824,7 +835,8 @@ export async function rescheduleBilling(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.alterar_vencimento"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.alterar_vencimento");
+  if (!viewer) return NO_PERMISSION;
   try {
     const newDue = parseDateBR(String(formData.get("dueDate") ?? ""));
     if (!newDue) return { ok: false, error: "Informe a nova data de vencimento." };
@@ -834,14 +846,13 @@ export async function rescheduleBilling(
       return { ok: false, error: "Cobrança encerrada não pode ser reagendada." };
 
     const today = hojeCivil();
-    await prisma.billing.update({
-      where: { id },
-      data: {
-        dueDate: newDue,
-        status:
-          n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING",
-      },
-    });
+    const novo = {
+      dueDate: newDue,
+      status: (n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING") as BillingStatus,
+    };
+    await prisma.billing.update({ where: { id }, data: novo });
+    await auditUpdate(prisma as any, "Billing", id, { dueDate: b.dueDate, status: b.status }, novo,
+      auditCtxDeUsuario(viewer, "Vencimento reagendado"));
     await prisma.collectionHistory.create({
       data: {
         billingId: id,

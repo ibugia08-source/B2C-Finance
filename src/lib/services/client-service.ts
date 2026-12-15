@@ -6,6 +6,7 @@ import { abrirVidaDoCliente } from "@/lib/services/client-lifecycle";
 import { expectativaAoSalvar } from "@/lib/services/client-status-transition";
 import { expectationFromBase, parseCompetenceKey } from "@/lib/renewal-expectation";
 import { recordLosses } from "@/lib/services/client-status-transition";
+import { auditEvent, auditUpdate, auditCtxDeDominio, paraTrilha } from "@/lib/audit";
 import {
   type DomainContext, type DomainResult, domainActor, inDomain, statusCapabilities,
 } from "@/lib/engines/domain";
@@ -307,6 +308,15 @@ export async function salvarCliente(
           ...(expectativa !== undefined ? { expectedRenewalAt: expectativa } : {}),
         },
       });
+      // F3: edição do cadastro na trilha, campo a campo (só o que mudou).
+      // O status tem trilha própria (linha do tempo), por isso fica de fora.
+      const camposAuditados = [...Object.keys(base).filter((k) => k !== "status"), "expectedRenewalAt"];
+      await auditUpdate(
+        prisma as any, "Client", id,
+        paraTrilha(existing as any, camposAuditados),
+        paraTrilha(atualizado as any, camposAuditados),
+        auditCtxDeDominio(ctx, "Edição do cadastro do cliente")
+      );
       if (modalityFields.contractIndefinite && !existing.contractIndefinite) {
         const { liberarTerminoDosContratos } = await import("@/lib/services/lifecycle");
         await liberarTerminoDosContratos(id);
@@ -342,6 +352,7 @@ export async function salvarCliente(
         },
       });
       id = created.id;
+      await auditEvent(prisma as any, "Client", id, "CREATE", auditCtxDeDominio(ctx, `Cliente cadastrado: ${parsed.name}`));
 
       // F1.1 + F1.18 — todo cliente novo nasce com RELAÇÃO e com o
       // onboarding aberto. "Cliente manual também inicia" (F1.18): o

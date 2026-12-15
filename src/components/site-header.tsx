@@ -55,7 +55,10 @@ export function SiteHeader({
     <>
       {/* Faixa 1 — desktop */}
       <div className="hidden border-b border-border-soft lg:block">
-        <div className="mx-auto flex h-14 w-full max-w-content items-center gap-6 px-6">
+        {/* Fase 4: em 1280px os 10 espaços + a busca não cabiam e o último
+            item aparecia cortado ("C…"). Abaixo de 2xl as pílulas ficam mais
+            justas e a busca vira só o ícone (⌘K continua valendo). */}
+        <div className="mx-auto flex h-14 w-full max-w-content items-center gap-4 px-6 2xl:gap-6">
           <Link
             href="/dashboard"
             aria-label="B2C Finance — ir para o Início"
@@ -79,7 +82,7 @@ export function SiteHeader({
                   key={area.key}
                   href={area.href}
                   className={cn(
-                    "shrink-0 whitespace-nowrap rounded-pill px-3 py-1.5 text-dense font-medium transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "shrink-0 whitespace-nowrap rounded-pill px-2 py-1.5 text-dense font-medium 2xl:px-3 transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     area.collapsed && !isActive && "text-muted-foreground/70",
                     isActive
                       ? "bg-primary text-primary-foreground"
@@ -96,11 +99,13 @@ export function SiteHeader({
             <button
               type="button"
               onClick={() => openPalette("search")}
-              className="flex h-9 items-center gap-2 rounded-pill border bg-background px-3 text-body text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Buscar (⌘K)"
+              title="Buscar (⌘K)"
+              className="flex h-9 items-center gap-2 rounded-pill border bg-background px-2.5 text-body text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring 2xl:px-3"
             >
               <Search className="h-4 w-4" aria-hidden />
-              <span>Buscar</span>
-              <Kbd>⌘K</Kbd>
+              <span className="hidden 2xl:inline">Buscar</span>
+              <span className="hidden 2xl:inline-flex"><Kbd>⌘K</Kbd></span>
             </button>
             <ThemeToggle />
             <Link

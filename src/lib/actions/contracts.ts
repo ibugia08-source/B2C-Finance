@@ -103,7 +103,7 @@ export async function cancelContract(id: string): Promise<ActionResult> {
 // foi removido na auditoria de 2026-08-13; recuperável no git se preciso.
 
 export async function deleteContract(id: string): Promise<ActionResult> {
-  await requirePermission("contratos.excluir");
+  const viewer = await requirePermission("contratos.excluir");
   try {
     const billings = await prisma.billing.count({ where: { contractId: id } });
     if (billings > 0) {
@@ -114,6 +114,11 @@ export async function deleteContract(id: string): Promise<ActionResult> {
     }
     const c = await prisma.contract.findUnique({ where: { id } });
     if (!c) return { ok: false, error: "Contrato não encontrado." };
+    // F3: retrato do contrato na trilha ANTES de apagar (contrato sem cobrança).
+    const { auditRetrato } = await import("@/lib/audit-retrato");
+    const { auditCtxDeUsuario } = await import("@/lib/audit");
+    await auditRetrato(prisma as any, "Contract", id, "DELETE", { antes: c as any },
+      auditCtxDeUsuario(viewer, `Contrato sem cobrança excluído: ${c.title}`));
     await prisma.contractService.deleteMany({ where: { contractId: id } });
     await prisma.contract.deleteMany({ where: { id } });
     revalidateContracts(c.clientId);

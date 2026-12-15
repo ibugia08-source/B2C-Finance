@@ -2856,7 +2856,7 @@
   "meta": {
     "b2c": {
       "workflow": "b2c-finance-ai-agent",
-      "knowledgeVersion": "1.0.0+c9fc52652737",
+      "knowledgeVersion": "1.0.0+48bdb8714c66",
       "knowledgeCollection": "b2c_finance_conhecimento",
       "systemPrompt": "docs/AI_AGENT_SYSTEM_PROMPT.md",
       "version": 1,

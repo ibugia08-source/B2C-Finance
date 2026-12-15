@@ -81,6 +81,8 @@ const RECORRENCIA: Record<string, string> = {
 };
 const FUNIL: Record<string, string> = { OPPORTUNITY: "Oportunidade", NEGOTIATION: "Negociação", PAUSED: "Pausada" };
 const FORMA: Record<string, string> = { PIX: "Pix", BOLETO: "Boleto", CARD: "Cartão", TRANSFER: "Transferência", CASH: "Dinheiro" };
+/** Formas de pagamento de DESPESA (Transaction.origin). */
+const FORMA_DESPESA: Record<string, string> = { cartao: "Cartão", pix: "Pix", debito: "Débito em conta", boleto: "Boleto", dinheiro: "Dinheiro" };
 
 async function nomeDoColaborador(id: string | null | undefined): Promise<string | null> {
   if (!id) return null;
@@ -353,24 +355,36 @@ const PREVIEWS: Record<OperacaoDoAgente, Montador> = {
     };
   },
 
-  async "expenses.pay"(_ctx, id) {
+  async "expenses.pay"(_ctx, id, b: z.output<typeof ExpensePayBody> = {}) {
     const d = await prisma.transaction.findFirst({
       where: { id: id!, type: "despesa" },
-      select: { description: true, amount: true, dueDate: true, date: true, status: true },
+      select: { description: true, amount: true, paidAmount: true, dueDate: true, date: true, status: true, origin: true },
     });
     if (!d) throw naoEncontrado("Despesa");
     if (d.status === "cancelado") throw estadoInvalido("Despesa cancelada não é paga.");
     if (d.status === "pago") throw estadoInvalido("Esta despesa já está paga.");
+    // Fase 4 (pendência 3e): a prévia mostra data, valor e forma QUANDO
+    // informados; sem eles, o que a API vai usar (hoje, o saldo, a forma do
+    // cadastro). A data da prévia é a da execução.
+    const saldo = Math.round((Number(d.amount) - Number(d.paidAmount ?? 0)) * 100) / 100;
+    const paidAt = b.paidAt ?? todayKey();
+    if (paidAt > todayKey()) throw new ApiError(422, "unprocessable", "A data do pagamento não pode ser futura.");
+    const valor = b.paidAmount ?? saldo;
+    const linhas = [
+      `*${d.description}*`,
+      `Valor da despesa: ${reais(d.amount)}${saldo < Number(d.amount) - MONEY_EPSILON ? ` (em aberto: ${reais(saldo)})` : ""}`,
+      `Vencimento: ${formatDateBR(d.dueDate ?? d.date)}`,
+      `Data do pagamento: ${hojeOuDia(paidAt)}`,
+      `Valor pago: ${reais(valor)}${valor < saldo - MONEY_EPSILON ? " (parcial — a despesa continua em aberto)" : ""}`,
+      `Forma: ${b.method ? FORMA_DESPESA[b.method] ?? b.method : `${FORMA_DESPESA[d.origin ?? ""] ?? "a do cadastro"} (não informada)`}`,
+    ];
+    if (valor > saldo + MONEY_EPSILON) linhas.push("Atenção: o valor passa do saldo em aberto — a API vai recusar.");
     return {
       titulo: "Encontrei:",
-      linhas: [
-        `*${d.description}*`,
-        `Valor: ${reais(d.amount)}`,
-        `Vencimento: ${formatDateBR(d.dueDate ?? d.date)}`,
-        `Pagamento: ${hojeOuDia(todayKey())}`,
-      ],
+      linhas,
       estado: { status: d.status, amount: Number(d.amount), dueDate: d.dueDate },
-      rotulo: d.description, valor: Number(d.amount), payload: {},
+      rotulo: d.description, valor,
+      payload: { ...b, paidAt },
     };
   },
 

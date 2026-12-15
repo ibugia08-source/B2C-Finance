@@ -13,6 +13,7 @@ import { LifecycleActions } from "./lifecycle-actions";
 import { ClientDialog } from "../client-dialog";
 import { CoherencePanel, type CoherenceAlert } from "../coherence-badge";
 import { UpsellDialog } from "@/app/upsell/upsell-dialog";
+import { GenerateAllButton } from "@/app/acordos/generate-all-button";
 import {
   AttachDocumentDialog,
   NoteDialog,
@@ -42,6 +43,8 @@ export interface ClientHeaderProps {
   statusInfo: { today: string; scheduled: { status: string; from: string } | null };
   /** Incoerências status × cobrança (services/coherence-alerts). */
   coherence?: CoherenceAlert[];
+  /** Viewer pode gerar cobranças (botão com prévia, escopo = este cliente). */
+  podeGerarCobrancas?: boolean;
   /** Opções do quick-add de upsell (null = viewer sem upsell.criar). */
   upsell?: {
     services: { id: string; name: string }[];
@@ -56,7 +59,7 @@ const RISK_BADGE: Record<ClientRiskProfile["riskLevel"], any> = {
   sem_historico: "secondary",
 };
 
-export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo, coherence }: ClientHeaderProps) {
+export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo, coherence, podeGerarCobrancas }: ClientHeaderProps) {
   const onTimePct =
     risk.onTimeRate != null ? Math.round(risk.onTimeRate * 100) : null;
   return (
@@ -117,6 +120,11 @@ export function ClientHeader({ client, summary, monthly, risk, upsell, statusInf
             <HandCoins className="h-3.5 w-3.5 mr-1" /> Nova cobrança
           </Link>
         </Button>
+        {/* Fase 4 (pendência 3c): o mesmo diálogo com prévia de /cobrancas,
+            com escopo só neste cliente. */}
+        {podeGerarCobrancas && (
+          <GenerateAllButton clientIds={[client.id]} label="Gerar cobranças" size="sm" />
+        )}
         {upsell && (
           <UpsellDialog
             clients={[]}

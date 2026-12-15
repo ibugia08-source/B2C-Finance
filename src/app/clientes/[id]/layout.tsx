@@ -112,6 +112,7 @@ export default async function ClientDetailLayout({
           scheduled: programada ? { status: programada.status, from: programada.from } : null,
         }}
         coherence={incoerencias}
+        podeGerarCobrancas={can(viewer, "recebimentos.gerar_cobranca")}
         upsell={
           canUpsell
             ? { services: upsellServices, offers: upsellOffers }
