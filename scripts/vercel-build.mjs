@@ -69,7 +69,7 @@ export function planoDeBuild(env, ultima) {
     return {
       pulaBanco: false,
       passos: cargaDemoPermitida(env)
-        ? [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "scripts/demo-carga.ts"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]]
+        ? [["prisma", "generate"], ["tsx", "scripts/demo-preparo.ts"], ["prisma", "migrate", "deploy"], ["tsx", "scripts/demo-carga.ts"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]]
         : [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]],
     };
   }

@@ -8,7 +8,10 @@ const cmd = (p: { passos: string[][] }) => p.passos.map((x) => x.join(" "));
 
 describe("carga do banco fictício no preview", () => {
   it("inclui a carga só com todas as travas", () => {
-    expect(cmd(planoDeBuild(base, ULTIMA))).toContain("tsx scripts/demo-carga.ts");
+    const passos = cmd(planoDeBuild(base, ULTIMA));
+    expect(passos).toContain("tsx scripts/demo-carga.ts");
+    // preparo (roles do Supabase + migration falha) vem ANTES do migrate deploy
+    expect(passos.indexOf("tsx scripts/demo-preparo.ts")).toBeLessThan(passos.indexOf("prisma migrate deploy"));
   });
   it("nunca em produção, na main, sem flags ou fora do Neon", () => {
     for (const env of [
@@ -22,5 +25,6 @@ describe("carga do banco fictício no preview", () => {
       expect(cargaDemoPermitida(env)).toBe(false);
     }
     expect(cmd(planoDeBuild({}, ULTIMA))).not.toContain("tsx scripts/demo-carga.ts");
+    expect(cmd(planoDeBuild({}, ULTIMA))).not.toContain("tsx scripts/demo-preparo.ts");
   });
 });
