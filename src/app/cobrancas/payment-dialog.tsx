@@ -22,17 +22,32 @@ import { PAYMENT_METHOD_LABEL } from "./_meta";
 /** Valor só da tela: vira OTHER + nota "forma não informada" no envio. */
 const NAO_INFORMADO = "__NAO_INFORMADO__";
 
-/** Registra pagamento total (valor pré-preenchido) ou parcial (edite o valor). */
+/**
+ * BAIXA EM UM PASSO (plano 6.4; relato §5, pedido 1): data, valor (parcial
+ * permitido) e forma — obrigatória, sem Pix presumido (plano 4.8).
+ * Registra pagamento total (valor pré-preenchido) ou parcial (edite o valor).
+ * Pode ser aberto por um gatilho (`trigger`) ou controlado de fora
+ * (`open`/`onOpenChange`), como faz o status "Pago" da lista do mês.
+ */
 export function PaymentDialog({
   billing,
   accounts,
   trigger,
+  open: openProp,
+  onOpenChange,
 }: {
   billing: { id: string; openAmount: number; description: string };
   accounts: { id: string; name: string }[];
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openLocal, setOpenLocal] = useState(false);
+  const open = openProp ?? openLocal;
+  const setOpen = (o: boolean) => {
+    setOpenLocal(o);
+    onOpenChange?.(o);
+  };
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // Pagamento registrado de cliente em Prospecção: oferta de ativação.
@@ -51,8 +66,8 @@ export function PaymentDialog({
         }
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Registrar pagamento</DialogTitle>
         </DialogHeader>
@@ -113,7 +128,7 @@ export function PaymentDialog({
               } else setError(res.error);
             })
           }
-          className={`grid grid-cols-2 gap-3${ativar ? " hidden" : ""}`}
+          className={`grid grid-cols-1 gap-3 sm:grid-cols-2${ativar ? " hidden" : ""}`}
         >
           <input type="hidden" name="billingId" value={billing.id} />
           <div>
@@ -156,17 +171,17 @@ export function PaymentDialog({
               </Select>
             </div>
           ) : null}
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <Label>Observação</Label>
             <Input name="notes" placeholder="opcional" />
           </div>
-          {error && <p className="col-span-2 text-sm text-destructive">{error}</p>}
-          <DialogFooter className="col-span-2">
+          {error && <p className="sm:col-span-2 text-sm text-destructive">{error}</p>}
+          <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancelar
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Registrando…" : "Registrar"}
+              {pending ? "Registrando…" : "Registrar pagamento"}
             </Button>
           </DialogFooter>
         </form>

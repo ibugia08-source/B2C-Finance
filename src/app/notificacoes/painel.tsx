@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { CheckCheck } from "lucide-react";
 import { marcarLidaAction, marcarTodasLidasAction } from "@/lib/actions/notificacoes";
 import { useRouter } from "next/navigation";
+import { WORKSPACE_TIMEZONE } from "@/lib/format";
 
 type Item = {
   id: string;
@@ -106,7 +107,7 @@ export function PainelDeNotificacoes({ itens, naoLidas }: { itens: Item[]; naoLi
                     <p className="text-dense text-muted-foreground">{i.detail}</p>
                   ) : null}
                   <p className="text-caption text-muted-foreground">
-                    {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(i.quando))}
+                    {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: WORKSPACE_TIMEZONE }).format(new Date(i.quando))}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1.5">

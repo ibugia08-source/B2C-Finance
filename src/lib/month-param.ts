@@ -8,6 +8,8 @@
  * Não confundir com lib/competence.ts: aquilo é a COMPETÊNCIA contábil
  * de um fato (01 §3.15); isto é só o estado da navegação na URL.
  */
+import { mesCivilAtual } from "@/lib/civil-date";
+
 export const MES_PARAM = "mes";
 
 export type Mes = { year: number; month: number };
@@ -27,8 +29,14 @@ export function formatMes({ year, month }: Mes): string {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
+/**
+ * Mês corrente no calendário da BAHIA (fuso do negócio). Antes lia o fuso
+ * da máquina: o MonthNav renderizado no servidor (UTC) e hidratado no
+ * navegador (Bahia) discordava no último dia do mês depois das 21h — erro de
+ * hidratação do React (#418/#422).
+ */
 export function mesAtual(hoje = new Date()): Mes {
-  return { year: hoje.getFullYear(), month: hoje.getMonth() + 1 };
+  return mesCivilAtual(hoje);
 }
 
 /** Desloca N meses, normalizando o transbordo de ano. */
@@ -56,6 +64,8 @@ export const ROTAS_COM_MES = [
   "/receitas",
   "/renovacoes",
   "/avaliacoes",
+  // Fase 3: as "Listas do mês" de /relatorios seguem o mês escolhido.
+  "/relatorios",
 ];
 
 export function rotaTemMes(pathname: string): boolean {

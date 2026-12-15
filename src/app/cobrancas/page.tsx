@@ -51,6 +51,9 @@ import {
 } from "./month-sections";
 import { getRenewalPanel } from "@/lib/services/renewal-metrics";
 import type { BillingMessageInput } from "@/lib/billing-message";
+import { ListasDoMes } from "@/components/listas-do-mes";
+import { mesCivilAtual } from "@/lib/civil-date";
+import { separarPagouFalta, type ClienteAtivoLista } from "@/lib/listas-israel";
 
 /**
  * GESTÃO DO MÊS — a "aba mensal" da planilha do dono, numa página só:
@@ -112,11 +115,8 @@ async function RecebimentosPageInner({
 }) {
   const viewer = await requirePagePermission("recebimentos.visualizar");
 
-  const now = new Date();
-  const mes = parseMonthParam(searchParams.mes) ?? {
-    month: now.getMonth() + 1,
-    year: now.getFullYear(),
-  };
+  // Mês padrão pelo calendário da Bahia — o mesmo do MonthNav (mesAtual).
+  const mes = parseMonthParam(searchParams.mes) ?? mesCivilAtual();
   const monthStart = new Date(mes.year, mes.month - 1, 1);
   const monthEnd = new Date(mes.year, mes.month, 1);
 
@@ -730,6 +730,39 @@ async function RecebimentosPageInner({
   // linha PAID_OTHER_MONTH continua visível; os totais mostram a ponte.
   const recebimentosTotals = totaisDaGestaoDoMes(recebimentosMes);
 
+  // ===== LISTAS NO FORMATO DO ISRAEL (Fase 3, plano §6.3) =====
+  // Sem consulta nova: clientes ativos da competência (mesma linha do tempo
+  // da tabela) com o valor do cadastro, e quem pagou/quem falta a partir das
+  // cobranças de receita já buscadas.
+  const clientePorId = new Map(allClients.map((c) => [c.id, c]));
+  const ativosDaLista: ClienteAtivoLista[] = activeClients.map((c) => {
+    const full = clientePorId.get(c.id);
+    return {
+      id: c.id,
+      nome: c.name,
+      modalidade: c.modality,
+      valor:
+        c.modality === "MRR"
+          ? c.monthlyValue != null ? Number(c.monthlyValue) : null
+          : c.modality === "TCV" && full?.totalContractValue != null
+            ? Number(full.totalContractValue)
+            : null,
+    };
+  });
+  const pagouFalta = separarPagouFalta(
+    billingsRaw
+      .filter((b) => b.recognitionMode === "REVENUE")
+      .map((b) => ({
+        clientId: b.clientId,
+        nome: b.client.name,
+        modalidade: b.client.modality,
+        amount: Number(b.amount),
+        paidTotal: Number(b.paidTotal),
+        status: b.status,
+        dueDate: b.dueDate,
+      }))
+  );
+
   // Quadro próprio das RECEITAS EXTRAS (fim da tela): as mesmas linhas que
   // entram na lista unificada acima, agora com o exercício visível e a
   // gestão (lançar / excluir) num lugar só.
@@ -819,6 +852,7 @@ async function RecebimentosPageInner({
 
   const sectionNavItems = [
     { href: "#clientes", label: "Clientes do mês", count: tableRows.length },
+    { href: "#listas", label: "Listas do mês", count: 3 },
     ...(gates.entradas
       ? [{ href: "#entradas", label: "Recebimentos", count: recebimentoRows.length }]
       : []),
@@ -845,8 +879,8 @@ async function RecebimentosPageInner({
   return (
     <div>
       <PageHeader
-        title="Gestão do Mês"
-        description={`A aba de ${monthLabelStr}: clientes, entradas, contas e folha num lugar só`}
+        title="Recebimentos do mês"
+        description={`Gestão de ${monthLabelStr}: quem pagou, quem falta, entradas, contas e folha num lugar só`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* F1.15 + F2.1: sem isto, quem abre a tela não sabe se está
@@ -1002,7 +1036,12 @@ async function RecebimentosPageInner({
       {/* ===== Chips de status + Mais filtros ===== */}
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         {CHIPS.map((c) => (
-          <Link key={c.label} href={chipHref({ st: c.st })}>
+          <Link
+            key={c.label}
+            href={chipHref({ st: c.st })}
+            // Alvo de toque ≥ 44px no celular sem engordar o chip visível.
+            className="inline-flex min-h-touch items-center md:min-h-0"
+          >
             <Badge variant={stFilter === c.st ? "default" : "outline"}>
               {c.label}
               {c.value != null && (
@@ -1060,6 +1099,23 @@ async function RecebimentosPageInner({
         cadastrar um novo cliente, acesse a{" "}
         <Link href="/clientes" className="underline">Gestão de Carteira</Link>.
       </p>
+      </section>
+
+      {/* ================= LISTAS DO MÊS (formato do Israel) ================= */}
+      <section id="listas" className="mt-8 scroll-mt-20">
+        <div className="mb-2">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Listas do mês</h2>
+          <p className="text-xs text-muted-foreground">
+            Prontas para copiar e colar no WhatsApp, ou exportar em CSV/PDF
+          </p>
+        </div>
+        <ListasDoMes
+          year={mes.year}
+          month={mes.month}
+          recebimentos={recebimentosMes}
+          ativos={ativosDaLista}
+          pagouFalta={pagouFalta}
+        />
       </section>
 
       {/* ================= RECEBIMENTOS DO MÊS ================= */}

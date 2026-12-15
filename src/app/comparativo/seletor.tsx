@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui/select";
+import { mesCivilAtual } from "@/lib/civil-date";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -20,10 +21,11 @@ export function SeletorDeMeses({ a, b }: { a: string; b: string }) {
   const router = useRouter();
   const params = useSearchParams();
 
-  const hoje = new Date();
+  // Mês do calendário da Bahia: igual no SSR (UTC) e na hidratação.
+  const atual = mesCivilAtual();
   const opcoes: { valor: string; rotulo: string }[] = [];
   for (let i = 0; i < 24; i++) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+    const d = new Date(atual.year, atual.month - 1 - i, 1);
     const valor = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     opcoes.push({ valor, rotulo: `${MESES[d.getMonth()]} de ${d.getFullYear()}` });
   }

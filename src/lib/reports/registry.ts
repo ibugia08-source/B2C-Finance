@@ -29,6 +29,11 @@ import { perdasReport } from "./definitions/perdas";
 import { clientesPorResponsavelReport } from "./definitions/clientes-por-responsavel";
 import { upsellReport } from "./definitions/upsell";
 import { executivoReport } from "./definitions/executivo";
+import {
+  recebimentosMensalReport,
+  clientesAtivosMesReport,
+  pagouFaltaReport,
+} from "./definitions/listas-israel";
 
 export type {
   ColumnKind,
@@ -39,6 +44,11 @@ export type {
 } from "./shared";
 
 const DEFINICOES: ReportDef[] = [
+  // Fase 3 (dez/2026): as listas do Israel no topo — são os pedidos mais
+  // frequentes (relato §5, itens 2, 5 e 6).
+  recebimentosMensalReport,
+  clientesAtivosMesReport,
+  pagouFaltaReport,
   financeiroMensalReport,
   clientesReport,
   inadimplenciaReport,
@@ -87,6 +97,9 @@ export const REPORT_PERMISSIONS: Record<string, string | string[]> = {
   "clientes-por-responsavel": "clientes.visualizar",
   upsell: "upsell.visualizar",
   executivo: "dashboard.ver_financeiro",
+  "recebimentos-mensal": "recebimentos.visualizar",
+  "clientes-ativos-mes": "clientes.visualizar",
+  "pagou-falta-mes": "recebimentos.visualizar",
 };
 
 /** Permissão que nenhum papel recebe: relatório sem mapeamento = só ADMIN. */

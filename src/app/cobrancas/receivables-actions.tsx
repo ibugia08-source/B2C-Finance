@@ -84,10 +84,18 @@ function statusSelectValue(cycleStatus: string): string {
 export function StatusCell({
   row,
   onStatusChange,
+  accounts = [],
 }: {
   row: ReceivableRow;
   onStatusChange: (row: ReceivableRow) => (v: string) => Promise<ActionResult>;
+  accounts?: { id: string; name: string }[];
 }) {
+  // Fase 3 (plano 4.8 e 6.4): escolher "Pago" na lista do mês abre a BAIXA
+  // EM UM PASSO (data, valor — parcial permitido — e forma obrigatória), em
+  // vez de quitar em silêncio com forma "Outro". A chave remonta o select se
+  // o diálogo for fechado sem registrar, para ele voltar ao status real.
+  const [pagar, setPagar] = useState(false);
+  const [chave, setChave] = useState(0);
   if (row.cycleStatus === "REMOVED")
     return (
       <div className="inline-flex items-center gap-1.5">
@@ -116,12 +124,34 @@ export function StatusCell({
   return (
     <div className="inline-flex flex-col gap-0.5">
       <InlineSelect
+        key={chave}
         ariaLabel={`Status de ${row.name} no mês`}
         value={statusSelectValue(row.cycleStatus)}
         options={STATUS_OPTIONS}
         pillClass={() => STATUS_PILL[row.cycleStatus] ?? STATUS_PILL.UPCOMING}
-        action={onStatusChange(row)}
+        action={async (v) => {
+          if (v === "PAID" && row.billingId && row.openAmount > 0) {
+            setPagar(true);
+            return { ok: true };
+          }
+          return onStatusChange(row)(v);
+        }}
       />
+      {row.billingId && (
+        <PaymentDialog
+          open={pagar}
+          onOpenChange={(o) => {
+            setPagar(o);
+            if (!o) setChave((k) => k + 1);
+          }}
+          billing={{
+            id: row.billingId,
+            openAmount: row.openAmount,
+            description: `${row.name}${row.description ? ` — ${row.description}` : ""}`,
+          }}
+          accounts={accounts}
+        />
+      )}
       <span className="text-[10px] text-muted-foreground">
         {row.cycleStatus === "OVERDUE" || row.cycleStatus === "DELINQUENT" ? (
           <span className="text-destructive font-medium">
@@ -695,7 +725,8 @@ function BulkPayDialog({
 }) {
   const [mode, setMode] = useState<"due" | "single">("due");
   const [paidAt, setPaidAt] = useState(formatDateInput(new Date()));
-  const [method, setMethod] = useState("PIX");
+  // Sem Pix presumido (plano 4.8): a forma é escolhida a cada lote.
+  const [method, setMethod] = useState("");
   const [accountId, setAccountId] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -742,7 +773,8 @@ function BulkPayDialog({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Forma</Label>
-              <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+              <Select value={method} onChange={(e) => setMethod(e.target.value)} required>
+                <option value="" disabled>Escolha…</option>
                 {Object.entries(PAYMENT_METHOD_LABEL).map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
@@ -765,10 +797,14 @@ function BulkPayDialog({
             Cancelar
           </Button>
           <Button
-            disabled={pending}
+            disabled={pending || !method}
             onClick={() =>
               start(async () => {
                 setError(null);
+                if (!method) {
+                  setError("Escolha a forma de pagamento.");
+                  return;
+                }
                 const res = await onConfirm({
                   mode,
                   paidAt: mode === "single" ? paidAt : undefined,

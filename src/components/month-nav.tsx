@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { MONTHS_PT } from "@/lib/format";
+import { mesCivilAtual } from "@/lib/civil-date";
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -28,9 +29,12 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
     router.push(`${pathname}?${params.toString()}`);
   }
 
-  const now = new Date();
+  // Ano do calendário da Bahia (igual no servidor UTC e no navegador) — com
+  // `new Date()` local, a virada do ano entre 21h e 24h divergia na hidratação.
+  const atual = mesCivilAtual();
+  const anoAtual = atual.year;
   const years: number[] = [];
-  for (let y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) years.push(y);
+  for (let y = anoAtual - 3; y <= anoAtual + 1; y++) years.push(y);
   if (!years.includes(year)) years.unshift(year);
 
   return (
@@ -84,12 +88,12 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
         <ChevronRight className="h-4 w-4" />
       </Button>
 
-      {(month !== now.getMonth() + 1 || year !== now.getFullYear()) && (
+      {(month !== atual.month || year !== atual.year) && (
         <Button
           variant="ghost"
           size="sm"
           className="h-9"
-          onClick={() => go(now.getMonth() + 1, now.getFullYear())}
+          onClick={() => go(atual.month, atual.year)}
         >
           Mês atual
         </Button>

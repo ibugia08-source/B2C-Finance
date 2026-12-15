@@ -29,10 +29,10 @@ const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => ({
   label: `Todo dia ${String(i + 1).padStart(2, "0")}`,
 }));
 
-// Gesto da planilha: escolher "Pago" registra NA HORA (saldo do mês) e o
-// toast oferece Desfazer — sem confirm(). Valor parcial/outra data/conta
-// continuam no dialog $ da linha. Compartilhado entre a tabela (desktop) e
-// os cards (mobile) — os dois gestos são o MESMO pagamento real.
+// Fase 3: escolher "Pago" no StatusCell abre a baixa em um passo (data,
+// valor, forma obrigatória). O ramo "PAID" abaixo só é alcançado por quem
+// chamar o handler direto (sem saldo em aberto não há o que pagar).
+// Compartilhado entre a tabela (desktop) e os cards (mobile).
 export function useStatusChangeHandler() {
   return useCallback((r: ReceivableRowType) => async (v: string): Promise<ActionResult> => {
     if (!r.billingId)
@@ -164,7 +164,7 @@ function ReceivableRowInner({
         />
       </TableCell>
       <TableCell>
-        <StatusCell row={row} onStatusChange={onStatusChange} />
+        <StatusCell row={row} onStatusChange={onStatusChange} accounts={accounts} />
       </TableCell>
       {mostrarSaude ? (
         <TableCell>

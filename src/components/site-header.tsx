@@ -58,14 +58,20 @@ export function SiteHeader({
         <div className="mx-auto flex h-14 w-full max-w-content items-center gap-6 px-6">
           <Link
             href="/dashboard"
-            aria-label="B2C Finance — ir para a Visão geral"
+            aria-label="B2C Finance — ir para o Início"
             className="flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {/* Assinatura completa, 160 × 40 no teto do manual de marca. */}
             <BrandLogo height={30} loading="eager" />
           </Link>
 
-          <nav className="flex items-center gap-1" aria-label="Espaços de trabalho">
+          {/* Fase 3: menu na ordem do uso real (nav-items.ts). Com 10
+              espaços, as pílulas ficam compactas e a faixa rola na
+              horizontal em telas estreitas em vez de quebrar o cabeçalho. */}
+          <nav
+            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+            aria-label="Espaços de trabalho"
+          >
             {workspaces.map((area) => {
               const isActive = active?.key === area.key;
               return (
@@ -73,7 +79,8 @@ export function SiteHeader({
                   key={area.key}
                   href={area.href}
                   className={cn(
-                    "rounded-pill px-4 py-1.5 text-body font-medium transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "shrink-0 whitespace-nowrap rounded-pill px-3 py-1.5 text-dense font-medium transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    area.collapsed && !isActive && "text-muted-foreground/70",
                     isActive
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
@@ -85,7 +92,7 @@ export function SiteHeader({
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => openPalette("search")}

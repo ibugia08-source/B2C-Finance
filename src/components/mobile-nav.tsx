@@ -8,7 +8,7 @@ import { MobileMenu } from "./mobile-menu";
 
 export function MobileNav({ user }: { user: UserLike }) {
   const path = usePathname() ?? "";
-  // Barra inferior: as ÁREAS principais (Início · Mês · Clientes · Despesas)
+  // Barra inferior: as ÁREAS principais (Início · Mês · Clientes · Pagar)
   // + "Mais" — tudo respeitando as permissões do usuário.
   const areas = visibleAreas(user);
   const primary = areas.filter((a) => a.primary);

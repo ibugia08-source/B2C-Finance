@@ -2,6 +2,10 @@ import {
   Home,
   Building2,
   Wallet,
+  CalendarCheck,
+  AlertTriangle,
+  Receipt,
+  Users,
   Handshake,
   FileBarChart,
   Settings2,
@@ -14,18 +18,11 @@ import { estadoPadrao, type EstadoModulos } from "@/lib/modulos";
  * NAVEGAÇÃO POR ESPAÇOS DE TRABALHO — fonte única (barra superior, subnav,
  * barra inferior e gaveta do mobile).
  *
- * B2C Finance 2 (30/08): o produto se organiza nos 4 pilares pedidos pelo
- * dono + o ponto de partida + o sistema:
- *
- *   Hoje       → visão do dia, rotina e assistente
- *   Clientes   → gerir a carteira por completo (carteira + retenção)
- *   Financeiro → gerir o financeiro por completo (mês, inadimplência,
- *                contas, folha, fluxo de caixa) e o HISTÓRICO mês a mês do
- *                ano (pilar "meses anteriores")
- *   Comercial  → upsell, renovações, contratos, serviços e planos
- *   Relatórios → espaço próprio desde 24/09/2026 (antes era uma página do
- *                Financeiro); relatórios de todos os pilares moram aqui
- *   Sistema    → configurações, usuários, regras e importações
+ * Fase 3 (dez/2026): a antiga divisão em pilares (Hoje · Clientes ·
+ * Financeiro · Comercial) virou a ordem do uso real do Israel — Início,
+ * Recebimentos, Clientes, Inadimplência, Contas a Pagar, Folha, Caixa,
+ * Relatórios, Comercial (Contratos, Renovações), Avançado (recolhido) e
+ * Sistema. Nenhuma rota mudou; só a ordem e o agrupamento.
  *
  * pages[0] é a página principal do espaço (o clique no nome leva a ela).
  * Rotas fora do menu (/transacoes, /pessoas, /pagamentos, /receitas,
@@ -65,13 +62,27 @@ export type NavArea = {
 };
 
 export const NAV_AREAS: NavArea[] = [
+  // Fase 3 da reestruturação (dez/2026, plano 6.1): menu na ORDEM DO USO REAL
+  // do Israel — Início, Recebimentos, Clientes, Inadimplência, Contas a
+  // Pagar, Folha, Caixa, Relatórios; depois Comercial, Avançado e Sistema.
+  // Barra inferior do celular (`primary`): Início, Mês, Clientes, Pagar + Mais.
   {
-    key: "hoje",
-    label: "Hoje",
+    key: "inicio",
+    label: "Início",
     icon: Home,
     primary: true,
     pages: [
-      { href: "/dashboard", label: "Visão geral", permission: "dashboard.visualizar" },
+      { href: "/dashboard", label: "Início", permission: "dashboard.visualizar" },
+    ],
+  },
+  {
+    key: "recebimentos",
+    label: "Recebimentos",
+    short: "Mês",
+    icon: CalendarCheck,
+    primary: true,
+    pages: [
+      { href: "/cobrancas", label: "Mês (Recebimentos)", permission: "recebimentos.visualizar" },
     ],
   },
   {
@@ -84,33 +95,40 @@ export const NAV_AREAS: NavArea[] = [
     ],
   },
   {
-    key: "financeiro",
-    label: "Financeiro",
-    short: "Fin",
-    icon: Wallet,
-    primary: true,
+    key: "inadimplencia",
+    label: "Inadimplência",
+    short: "Atraso",
+    icon: AlertTriangle,
     pages: [
-      { href: "/cobrancas", label: "Mês (Recebimentos)", permission: "recebimentos.visualizar" },
       { href: "/inadimplencia", label: "Inadimplência", permission: "recebimentos.ver_inadimplencia" },
-      { href: "/despesas", label: "Contas a Pagar", permission: "despesas.visualizar" },
-      { href: "/caixa", label: "Caixa e contas", permission: "caixa.visualizar" },
-      { href: "/folha", label: "Folha", permission: "folha.visualizar" },
-      { href: "/fluxo", label: "Fluxo de caixa", permission: "caixa.visualizar" },
-      { href: "/dre", label: "Resultado (DRE)", permission: "contabil.visualizar", modulo: "dre" },
     ],
   },
   {
-    key: "comercial",
-    label: "Comercial",
-    short: "Com",
-    icon: Handshake,
+    key: "pagar",
+    label: "Contas a Pagar",
+    short: "Pagar",
+    icon: Receipt,
     primary: true,
     pages: [
-      { href: "/upsell", label: "Upsell", permission: "upsell.visualizar", modulo: "upsell" },
-      { href: "/renovacoes", label: "Renovações", permission: "clientes.visualizar" },
-      { href: "/contratos", label: "Contratos", permission: "contratos.visualizar" },
-      { href: "/servicos", label: "Serviços", permission: "servicos.visualizar", modulo: "servicos" },
-      { href: "/ofertas", label: "Planos", permission: "ofertas.visualizar", modulo: "planos" },
+      { href: "/despesas", label: "Contas a Pagar", permission: "despesas.visualizar" },
+    ],
+  },
+  {
+    key: "folha",
+    label: "Folha",
+    icon: Users,
+    pages: [
+      { href: "/folha", label: "Folha", permission: "folha.visualizar" },
+    ],
+  },
+  {
+    key: "caixa",
+    label: "Caixa",
+    icon: Wallet,
+    pages: [
+      { href: "/caixa", label: "Caixa e contas", permission: "caixa.visualizar" },
+      { href: "/fluxo", label: "Fluxo de caixa", permission: "caixa.visualizar" },
+      { href: "/dre", label: "Resultado (DRE)", permission: "contabil.visualizar", modulo: "dre" },
     ],
   },
   {
@@ -120,6 +138,19 @@ export const NAV_AREAS: NavArea[] = [
     icon: FileBarChart,
     pages: [
       { href: "/relatorios", label: "Relatórios", permission: "relatorios.visualizar" },
+    ],
+  },
+  {
+    key: "comercial",
+    label: "Comercial",
+    short: "Com",
+    icon: Handshake,
+    pages: [
+      { href: "/contratos", label: "Contratos", permission: "contratos.visualizar" },
+      { href: "/renovacoes", label: "Renovações", permission: "clientes.visualizar" },
+      { href: "/upsell", label: "Upsell", permission: "upsell.visualizar", modulo: "upsell" },
+      { href: "/servicos", label: "Serviços", permission: "servicos.visualizar", modulo: "servicos" },
+      { href: "/ofertas", label: "Planos", permission: "ofertas.visualizar", modulo: "planos" },
     ],
   },
   {

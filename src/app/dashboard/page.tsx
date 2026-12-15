@@ -47,6 +47,8 @@ import {
 } from "./detail-panels";
 import { MonthFilter } from "./month-filter";
 import { PersonalDashboard } from "./personal-dashboard";
+import { InicioPainel } from "./inicio-painel";
+import { montarInicio } from "@/lib/services/inicio";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -237,6 +239,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
     }).format(new Date())
   );
   const setup = await mostrarSetup();
+  const inicio = await montarInicio();
   const saudacao = hourSP < 12 ? "Bom dia" : hourSP < 18 ? "Boa tarde" : "Boa noite";
   const firstName = (viewer.name ?? "").trim().split(/\s+/)[0] ?? "";
 
@@ -244,7 +247,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
     <div>
       <PageHeader
         title={firstName ? `${saudacao}, ${firstName}` : saudacao}
-        description={`O essencial do mês — números oficiais, alertas e tendência · ${periodLabel(period)}`}
+        description="Início — recebimentos, atrasados, vencimentos de hoje, contas, folha e alertas; cada número abre a lista que o forma"
       />
 
       {/* Primeiro uso (02 §3): a lista fica na home ATÉ o sistema estar
@@ -253,6 +256,15 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           Virou caminho crítico com a decisão 19.32: o sistema entra em
           produção vazio, e esta é a porta de entrada dos dados. */}
       {setup ? <SetupChecklist estado={setup} /> : null}
+
+      {/* ===== INÍCIO (Fase 3, plano §6.2) — o que o Israel pede todo dia,
+          sempre no mês corrente; cada número abre a lista que o forma.
+          Os blocos de análise (com o filtro de período) seguem abaixo. */}
+      <InicioPainel d={inicio} />
+
+      <h2 className="mb-3 mt-8 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Análise do período
+      </h2>
 
       <div className="mb-3 print:hidden flex items-center justify-between gap-3 flex-wrap">
         <SavedViews module="dashboard" />

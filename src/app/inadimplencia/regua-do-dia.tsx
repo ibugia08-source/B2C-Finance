@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/record-card";
 import { askReason } from "@/components/ui/confirm-dialog";
 import { showUndoToast } from "@/components/undo-toast";
-import { formatBRL } from "@/lib/format";
+import { formatBRL, formatDateBR, formatInstantBR } from "@/lib/format";
 import {
   despacharEmMassaAction, enviarPeloSistemaAction, gerarLinkDePagamentoAction,
   marcarEnviadaAction, registrarPromessaAction, silenciarCobrancaAction,
@@ -281,7 +281,7 @@ export function ReguaDoDia({
                     </TableCell>
                     <TableCell className="text-dense text-muted-foreground">
                       {t.descricao} · vence em{" "}
-                      {new Intl.DateTimeFormat("pt-BR").format(new Date(t.dueDate))}
+                      {formatDateBR(t.dueDate)}
                       {t.diasDeAtraso > 0
                         ? ` · ${t.diasDeAtraso} ${t.diasDeAtraso === 1 ? "dia" : "dias"} de atraso`
                         : ""}
@@ -359,7 +359,7 @@ export function ReguaDoDia({
                       <Badge variant="outline">{t.etapa}</Badge>
                     </Field>
                     <Field label="Vencimento">
-                      {new Intl.DateTimeFormat("pt-BR").format(new Date(t.dueDate))}
+                      {formatDateBR(t.dueDate)}
                       {t.diasDeAtraso > 0 ? ` · ${t.diasDeAtraso} dias` : ""}
                     </Field>
                   </div>
@@ -395,7 +395,7 @@ export function ReguaDoDia({
                   {s.ate ? (
                     <span className="text-muted-foreground">
                       {" "}
-                      até {new Intl.DateTimeFormat("pt-BR").format(new Date(s.ate))}
+                      até {formatInstantBR(s.ate)}
                     </span>
                   ) : null}
                   <span className="ml-1 tabular-nums text-muted-foreground">

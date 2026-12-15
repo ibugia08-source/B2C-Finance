@@ -121,7 +121,7 @@ export default async function DespesasPage({ searchParams }: { searchParams: Sea
             key={t.key}
             href={tabHref(t.key)}
             className={cn(
-              "px-4 py-1.5 text-sm font-medium rounded-md transition-colors",
+              "inline-flex min-h-touch items-center px-4 py-1.5 text-sm font-medium rounded-md transition-colors md:min-h-0",
               aba === t.key
                 ? "bg-background shadow-sm text-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -358,7 +358,7 @@ async function ExpensesTab({
                           </p>
                         )}
                         {!e.categoryId && e.status !== "cancelado" && (
-                          <p className="text-xs text-amber-600">sem categoria</p>
+                          <p className="text-xs text-warning">sem categoria</p>
                         )}
                       </TableCell>
                       <TableCell>

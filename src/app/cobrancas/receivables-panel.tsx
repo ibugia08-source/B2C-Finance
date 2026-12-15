@@ -197,7 +197,7 @@ export function ReceivablesPanel({
                   />
                 </Field>
                 <Field label="Status">
-                  <StatusCell row={r} onStatusChange={onStatusChange} />
+                  <StatusCell row={r} onStatusChange={onStatusChange} accounts={accounts} />
                 </Field>
                 <Field label="Vencimento">
                   {r.dueDateBR ?? (r.paymentDay ? `todo dia ${r.paymentDay}` : "—")}
