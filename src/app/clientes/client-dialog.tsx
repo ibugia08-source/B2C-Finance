@@ -14,10 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { saveClient, getClientForEdit, listEmployeeOptions } from "@/lib/actions/clients";
+import {
+  saveClient, getClientForEdit, listEmployeeOptions, previewChangeToTcv, changeClientToTcv,
+} from "@/lib/actions/clients";
+import type { PreviaMudancaTcv } from "@/lib/services/client-lifecycle";
 import { listNicheOptions } from "@/lib/actions/niches";
 import { Plus } from "lucide-react";
-import { formatDateInput, parseBRL } from "@/lib/format";
+import { formatBRL, formatDateInput, parseBRL } from "@/lib/format";
 import { PRAZO_INDETERMINADO } from "@/lib/renewal-expectation";
 import { CLIENT_STATUSES, CLIENT_STATUS_LABEL } from "./_meta";
 
@@ -159,6 +162,8 @@ export function ClientDialog({
   const [nomeDuplicado, setNomeDuplicado] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({});
   const [pending, start] = useTransition();
+  // Fluxo "Mudar para TCV" (só na edição de cliente MRR).
+  const [tcv, setTcv] = useState<TcvStep | null>(null);
   const isNew = !initial?.id;
   // Em edição, a lista passa uma projeção enxuta — carregamos o registro
   // COMPLETO ao abrir para não sobrescrever campos com vazio ao salvar.
@@ -230,12 +235,26 @@ export function ClientDialog({
       return;
     }
     setErrors({});
+    const out = new FormData();
+    if (initial?.id) out.set("id", initial.id);
+    for (const [k, v] of Object.entries(parsed.data)) out.set(k, v);
+    if (permitirDuplicado) out.set("permitirDuplicado", "1");
+    // MRR → TCV na edição: em vez de só trocar o campo, abre o fluxo
+    // "Mudar para TCV" (prévia + confirmação). O resto do cadastro é salvo
+    // depois que a mudança for confirmada.
+    if (!isNew && data?.modality === "MRR" && parsed.data.paymentModel === "TCV") {
+      const months = parseInt(parsed.data.contractMonths, 10);
+      setTcv({
+        out,
+        totalValue: parsed.data.totalContractValue,
+        months: Number.isFinite(months) ? months : null,
+        competence: competenciaAtual(),
+      });
+      setServerError(null);
+      return;
+    }
     start(async () => {
       setServerError(null);
-      const out = new FormData();
-      if (initial?.id) out.set("id", initial.id);
-      for (const [k, v] of Object.entries(parsed.data)) out.set(k, v);
-      if (permitirDuplicado) out.set("permitirDuplicado", "1");
       const res = await saveClient(out);
       if (res.ok) {
         setOpen(false);
@@ -255,6 +274,7 @@ export function ClientDialog({
         if (!o) {
           setServerError(null);
           setErrors({});
+          setTcv(null);
         }
       }}
     >
@@ -269,10 +289,22 @@ export function ClientDialog({
         <DialogHeader>
           <DialogTitle>{initial?.id ? "Editar cliente" : "Cadastrar novo cliente"}</DialogTitle>
         </DialogHeader>
+        {tcv && initial?.id && (
+          <MudancaTcvStep
+            clientId={initial.id}
+            step={tcv}
+            onChange={setTcv}
+            onCancel={() => setTcv(null)}
+            onDone={() => {
+              setTcv(null);
+              setOpen(false);
+            }}
+          />
+        )}
         <form
           key={`${loaded ? "full" : "lite"}-${employees ? "emps" : "sem-emps"}`}
           onSubmit={onSubmit}
-          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          className={`grid grid-cols-1 sm:grid-cols-2 gap-3${tcv ? " hidden" : ""}`}
         >
           {/* ===== Campos principais — o essencial para operar ===== */}
           <div className="col-span-full">
@@ -537,6 +569,154 @@ export function ClientDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type TcvStep = {
+  /** O resto do cadastro, salvo depois que a mudança for confirmada. */
+  out: FormData;
+  totalValue: string;
+  months: number | null;
+  competence: string;
+};
+
+function competenciaAtual(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+const compBR = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
+
+/**
+ * MUDAR PARA TCV (plano 4.2): prévia do que acontece — contrato MRR
+ * encerrado, mensalidades sem pagamento canceladas (vão para "Removidos do
+ * mês"), pagas mantidas, cobrança TCV criada — e confirmação explícita.
+ */
+function MudancaTcvStep({
+  clientId,
+  step,
+  onChange,
+  onCancel,
+  onDone,
+}: {
+  clientId: string;
+  step: TcvStep;
+  onChange: (s: TcvStep) => void;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const [previa, setPrevia] = useState<PreviaMudancaTcv | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, startLoad] = useTransition();
+  const [salvando, startSave] = useTransition();
+
+  const entrada = {
+    clientId,
+    totalValue: step.totalValue,
+    months: step.months,
+    competence: step.competence,
+  };
+
+  useEffect(() => {
+    let ativo = true;
+    setErro(null);
+    startLoad(async () => {
+      const r = await previewChangeToTcv(entrada);
+      if (!ativo) return;
+      if (r.ok && "previa" in r) setPrevia(r.previa);
+      else {
+        setPrevia(null);
+        setErro((r as { error: string }).error);
+      }
+    });
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId, step.competence, step.totalValue, step.months]);
+
+  function confirmar() {
+    startSave(async () => {
+      const r = await changeClientToTcv(entrada);
+      if (!r.ok) {
+        setErro(r.error);
+        return;
+      }
+      // Demais campos do formulário (nome, contato…): a modalidade já é TCV.
+      const s = await saveClient(step.out);
+      if (!s.ok) {
+        setErro(`A mudança para TCV foi feita, mas o restante do cadastro não foi salvo: ${s.error}`);
+        return;
+      }
+      onDone();
+    });
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="font-medium">Mudar de MRR para TCV</p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <Label>Valor total</Label>
+          <p className="tabular-nums">{step.totalValue}</p>
+        </div>
+        <div>
+          <Label>Prazo</Label>
+          <p>{step.months ? `${step.months} meses` : "—"}</p>
+        </div>
+        <div>
+          <Label>Competência da cobrança TCV</Label>
+          <Input
+            type="month"
+            value={step.competence}
+            onChange={(e) => e.target.value && onChange({ ...step, competence: e.target.value })}
+          />
+        </div>
+      </div>
+
+      {carregando && <p className="text-muted-foreground">Montando a prévia…</p>}
+      {previa && (
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            Contrato(s) MRR encerrado(s) (sem apagar):{" "}
+            {previa.contratosAEncerrar.length === 0
+              ? "nenhum"
+              : previa.contratosAEncerrar.map((c) => c.title).join(", ")}
+          </li>
+          <li>
+            Mensalidades sem pagamento canceladas ({previa.cobrancasACancelar.length}) — ficam em
+            &quot;Removidos do mês&quot;
+            {previa.cobrancasACancelar.length > 0 &&
+              `: ${previa.cobrancasACancelar.map((b) => compBR(b.competence)).join(", ")}`}
+          </li>
+          {previa.cobrancasMantidas.length > 0 && (
+            <li>
+              Mensalidades com pagamento mantidas ({previa.cobrancasMantidas.length}):{" "}
+              {previa.cobrancasMantidas.map((b) => compBR(b.competence)).join(", ")}
+            </li>
+          )}
+          <li>
+            Cobrança TCV criada: {formatBRL(previa.novaCobranca.amount)} em{" "}
+            {compBR(previa.novaCobranca.competence)}, vencimento{" "}
+            {new Date(previa.novaCobranca.dueDate).toLocaleDateString("pt-BR")}
+          </li>
+          {previa.termo.abreNovo && <li>Termo comercial MRR encerrado e termo TCV aberto.</li>}
+          {previa.avisos.map((a) => (
+            <li key={a} className="text-muted-foreground">{a}</li>
+          ))}
+        </ul>
+      )}
+      {erro && <p className="text-destructive">{erro}</p>}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={salvando}>
+          Voltar
+        </Button>
+        <Button type="button" onClick={confirmar} disabled={!previa || salvando || carregando}>
+          {salvando ? "Aplicando…" : "Confirmar mudança para TCV"}
+        </Button>
+      </DialogFooter>
+    </div>
   );
 }
 

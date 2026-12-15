@@ -41,6 +41,8 @@ const OWNED_MODELS = new Set<string>([
   "Payment",
   "CollectionHistory",
   "Employee",
+  // Reestruturação 2026-12 (M2) — histórico de reajuste do colaborador.
+  "EmployeeSalaryHistory",
   "Niche",
   "Payroll",
   "PayrollItem",

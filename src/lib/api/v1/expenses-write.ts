@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { salvarDespesa, type ExpenseInput } from "@/lib/services/expense-service";
-import { setExpenseStatus } from "@/lib/engines/expense-engine";
+import { FORMAS_DE_PAGAMENTO, pagarDespesa } from "@/lib/engines/expense-engine";
 import { type DomainContext, inDomain } from "@/lib/engines/domain";
 import { ApiError } from "../auth";
 import { dataSchema } from "../http";
-import { auditar, dataCivil, falhaDoDominio, valor } from "./write-common";
+import { dataCivil, falhaDoDominio, valor } from "./write-common";
 import { detalharDespesaApi } from "./expenses";
 
 /**
  * ESCRITAS DE DESPESA NA API. Cadastro/edição = `salvarDespesa` (a mesma do
- * formulário: tipo, recorrência materializada em transação); PAGAR = motor
- * `setExpenseStatus` (permissão, guarda de período, auditoria, evento).
+ * formulário: tipo, recorrência materializada em transação, AuditLog); PAGAR
+ * = motor `pagarDespesa` (permissão, guarda de período, data/valor/forma,
+ * auditoria, evento).
  *
  * Contrato mais estreito que a tela, de propósito:
  *  · despesa nasce PENDENTE — pagar é o gesto próprio (/pay), que passa pela
@@ -95,9 +96,9 @@ export async function criarDespesaApi(ctx: DomainContext, b: z.output<typeof Exp
     cardInvoiceYear: null,
     scope: "one",
   };
-  const r = await salvarDespesa(ctx, input);
+  // salvarDespesa já grava o AuditLog (12/2026) — aqui só vai o motivo.
+  const r = await salvarDespesa(ctx, input, { motivo: "Despesa lançada pela API" });
   if (!r.ok) throw falhaDoDominio(r);
-  await auditar(ctx, { tipo: "CREATE", entity: "Transaction", id: r.id!, motivo: "Despesa lançada pela API" });
   return (await inDomain(ctx, async () => await detalharDespesaApi(r.id!)))!;
 }
 
@@ -127,29 +128,52 @@ export async function atualizarDespesaApi(ctx: DomainContext, id: string, b: z.o
     cardInvoiceYear: atual.cardInvoiceYear,
     scope: "one",
   };
-  const r = await salvarDespesa(ctx, input);
+  // salvarDespesa já grava o AuditLog campo a campo (12/2026).
+  const r = await salvarDespesa(ctx, input, { motivo: "Despesa atualizada pela API" });
   if (!r.ok) throw falhaDoDominio(r);
-  const depois = await inDomain(ctx, async () => await prisma.transaction.findFirst({ where: { id }, select: SNAPSHOT }));
-  await auditar(ctx, {
-    tipo: "UPDATE", entity: "Transaction", id,
-    antes: atual as Record<string, unknown>, depois: (depois ?? {}) as Record<string, unknown>,
-    motivo: "Despesa atualizada pela API",
-  });
   return (await inDomain(ctx, async () => await detalharDespesaApi(id)))!;
 }
 
-export const ExpensePayBody = z.object({}).strict();
+/**
+ * Corpo do /pay — TODOS os campos opcionais (12/2026). Sem corpo (ou `{}`),
+ * o comportamento é o de antes: paga o saldo inteiro, hoje, mantendo a forma.
+ *  · `paidAt`: data do pagamento (AAAA-MM-DD; não pode ser futura);
+ *  · `paidAmount`: valor pago agora; menor que o saldo = PARCIAL (a despesa
+ *    continua pendente e `openAmount` mostra o que falta);
+ *  · `method`: forma de pagamento (cartao, pix, debito, boleto, dinheiro).
+ */
+export const ExpensePayBody = z
+  .object({
+    paidAt: dataSchema.optional(),
+    paidAmount: valor.optional(),
+    method: z.enum(FORMAS_DE_PAGAMENTO).optional(),
+  })
+  .strict();
 
-export async function pagarDespesaApi(ctx: DomainContext, id: string) {
+export async function pagarDespesaApi(ctx: DomainContext, id: string, b: z.output<typeof ExpensePayBody> = {}) {
   const atual = await inDomain(ctx, async () =>
     await prisma.transaction.findFirst({ where: { id, type: "despesa" }, select: { id: true, status: true } })
   );
   if (!atual) throw new ApiError(404, "not_found", "Despesa não encontrada.");
   if (atual.status === "cancelado") throw new ApiError(422, "invalid_state", "Despesa cancelada não é paga.");
   const jaPaga = atual.status === "pago";
+  let quitada = jaPaga;
   if (!jaPaga) {
-    const r = await inDomain(ctx, async () => await setExpenseStatus(id, "pago", { reason: "Paga pela API" }));
+    const r = await inDomain(ctx, async () =>
+      await pagarDespesa(id, {
+        reason: "Paga pela API",
+        paidAt: b.paidAt ? dataCivil(b.paidAt) : null,
+        paidAmount: b.paidAmount ?? null,
+        method: b.method ?? null,
+      })
+    );
     if (!r.ok) throw falhaDoDominio(r);
+    quitada = r.quitada;
   }
-  return { alreadyPaid: jaPaga, expense: (await inDomain(ctx, async () => await detalharDespesaApi(id)))! };
+  return {
+    alreadyPaid: jaPaga,
+    /** Campo novo (12/2026): false = pagamento parcial, a despesa segue pendente. */
+    fullyPaid: quitada,
+    expense: (await inDomain(ctx, async () => await detalharDespesaApi(id)))!,
+  };
 }

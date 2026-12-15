@@ -24,7 +24,7 @@ import { EstadoDaTela } from "@/components/ui/estado";
 import { requirePagePermission, can } from "@/lib/auth/viewer";
 import { prisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/format";
-import { getLiquidez } from "@/lib/services/liquidity";
+import { getLiquidez, rotuloDoCompromisso } from "@/lib/services/liquidity";
 import { TIPO_DE_CONTA_LABEL } from "@/lib/conta-meta";
 import { ContaDialog } from "./conta-dialog";
 import { ContaActions } from "./row-actions";
@@ -108,16 +108,16 @@ export default async function CaixaPage() {
           hint={`${ativas.length} ${ativas.length === 1 ? "conta ativa" : "contas ativas"}`}
         />
         <MetricCard
-          title="Compromisso imediato"
+          title={rotuloDoCompromisso(liquidez.janelaDias)}
           value={semContas ? null : formatBRL(liquidez.compromissos)}
           nullReason="depende das contas cadastradas"
           tone={liquidez.compromissos > 0 ? "warning" : "default"}
           hint={
-            liquidez.janelaDias === 0
-              ? "contas a pagar já vencidas"
-              : `vencidas e vencendo em até ${liquidez.janelaDias} dias`
+            liquidez.vencidas.quantidade > 0
+              ? `${formatBRL(liquidez.vencidas.total)} já vencidos (${liquidez.vencidas.quantidade}), de qualquer mês`
+              : "nenhuma conta vencida"
           }
-          help="Conta a pagar que já venceu ou vence dentro da janela configurada. Esse dinheiro tem dono e tem data — por isso sai do disponível."
+          help="Contas a pagar já vencidas — de qualquer mês, as mesmas de “Todas as vencidas” em Contas a Pagar — mais as que vencem dentro da janela configurada. Esse dinheiro tem dono e tem data — por isso sai do disponível."
         />
         <MetricCard
           title="Disponível hoje"
@@ -125,7 +125,7 @@ export default async function CaixaPage() {
           nullReason="nenhuma conta ativa cadastrada"
           metrica="liquidez_disponivel"
           tone={liquidez.disponivel > 0 ? "positive" : "negative"}
-          hint="saldo das contas menos o compromisso imediato"
+          hint="saldo das contas menos as contas vencidas e vencendo"
         />
         <MetricCard
           title="Projeção em 30 dias"
@@ -145,8 +145,8 @@ export default async function CaixaPage() {
           </h2>
           <p className="mb-3 text-dense text-muted-foreground">
             Uma linha por parcela do cálculo. Este é o único lugar onde essa
-            conta é feita no sistema — painel, rotina e Histórico Anual leem
-            daqui, para os quatro nunca discordarem.
+            conta é feita no sistema — painel, rotina, Histórico Anual e o
+            Fluxo dia a dia leem daqui, para nunca discordarem.
           </p>
           <dl className="text-body">
             <LinhaDaConta rotulo="Saldo das contas ativas hoje" valor={proj.partida} />
@@ -155,11 +155,41 @@ export default async function CaixaPage() {
               valor={proj.aReceber}
               sinal="+"
             />
+            {proj.despesasVencidasMesesAnteriores > 0 && (
+              <LinhaDaConta
+                rotulo={`Despesas vencidas de meses anteriores (${proj.quantidadeVencidasMesesAnteriores})`}
+                valor={-proj.despesasVencidasMesesAnteriores}
+                sinal="−"
+                href="/despesas?status=todas_vencidas"
+              />
+            )}
+            {proj.despesasVencidasNoMes > 0 && (
+              <LinhaDaConta
+                rotulo={`Despesas vencidas neste mês (${proj.quantidadeVencidasNoMes})`}
+                valor={-proj.despesasVencidasNoMes}
+                sinal="−"
+                href="/despesas?status=todas_vencidas"
+              />
+            )}
             <LinhaDaConta
-              rotulo="A pagar até 30 dias, incluindo o que já venceu"
-              valor={-proj.aPagar}
+              rotulo="Despesas vencendo nos próximos 30 dias"
+              valor={-proj.despesasNaJanela}
               sinal="−"
             />
+            {proj.faturasDeCartao > 0 && (
+              <LinhaDaConta
+                rotulo="Faturas de cartão no período"
+                valor={-proj.faturasDeCartao}
+                sinal="−"
+              />
+            )}
+            {proj.folhaAprovada > 0 && (
+              <LinhaDaConta
+                rotulo="Folha aprovada a pagar no período (data estimada)"
+                valor={-proj.folhaAprovada}
+                sinal="−"
+              />
+            )}
             {proj.passivoFinanciado > 0 && (
               <LinhaDaConta
                 rotulo="Parcelas de financiamento no período"
@@ -305,11 +335,13 @@ function LinhaDaConta({
   valor,
   sinal,
   total,
+  href,
 }: {
   rotulo: string;
   valor: number;
   sinal?: "+" | "−";
   total?: boolean;
+  href?: string;
 }) {
   return (
     <div
@@ -319,7 +351,15 @@ function LinhaDaConta({
           : "flex items-baseline justify-between gap-3 border-b border-border-soft py-1.5"
       }
     >
-      <dt className={total ? "" : "text-muted-foreground"}>{rotulo}</dt>
+      <dt className={total ? "" : "text-muted-foreground"}>
+        {href ? (
+          <Link href={href} className="underline underline-offset-2">
+            {rotulo}
+          </Link>
+        ) : (
+          rotulo
+        )}
+      </dt>
       <dd
         className={
           "stat-number shrink-0 " +

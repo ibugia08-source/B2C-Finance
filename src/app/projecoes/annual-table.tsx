@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatBRL0, formatPercent, MONTHS_PT_SHORT } from "@/lib/format";
 import type { AnnualPanel } from "@/lib/services/annual-panel";
+import { percentualFolha } from "@/lib/metrics/folha";
 
 /**
  * Tabela do PAINEL ANUAL — indicador × JAN..DEZ + ACUMULADO, os mesmos
@@ -95,9 +96,10 @@ export function AnnualTable({ panel }: { panel: AnnualPanel }) {
   const mom = panel.recebido.map((r, i) =>
     i === 0 || i > upto || panel.recebido[i - 1] <= 0 ? null : r / panel.recebido[i - 1] - 1
   );
-  const pctFolha = panel.folha.map((f, i) =>
-    i <= upto && panel.recebido[i] > 0 ? f / panel.recebido[i] : null
-  );
+  // % da folha: definição ÚNICA (metrics/folha.ts) — folha APPROVED/PAID
+  // líquida ÷ FATURAMENTO da competência (não o recebido em caixa).
+  // Faturamento zero → null ("Não calculável").
+  const pctFolha = panel.percentualFolha.map((p, i) => (i <= upto ? p : null));
   const margem = panel.resultado.map((r, i) =>
     i <= upto && panel.recebido[i] > 0 ? r / panel.recebido[i] : null
   );
@@ -139,15 +141,15 @@ export function AnnualTable({ panel }: { panel: AnnualPanel }) {
 
     { group: "Despesas" },
     { label: "Total de despesas", values: val(panel.despesas), acumulado: sumUpto(panel.despesas), kind: "money", strong: true },
-    { label: "Folha de pagamento", values: val(panel.folha), acumulado: totalFolha, kind: "money" },
+    { label: "Folha de pagamento (aprovada ou paga)", values: val(panel.folha), acumulado: totalFolha, kind: "money" },
     { label: "Custos com tráfego (ADS)", values: val(panel.trafego), acumulado: sumUpto(panel.trafego), kind: "money" },
     { label: "Comissão comercial", values: val(panel.comissao), acumulado: sumUpto(panel.comissao), kind: "money" },
     {
-      label: "% Folha / Faturamento",
+      label: "% Folha / Faturamento (folha aprovada ou paga)",
       values: pctFolha,
       acumulado:
-        totalFolha != null && totalRecebido && totalRecebido > 0
-          ? totalFolha / totalRecebido
+        totalFolha != null && totalEsperado != null
+          ? percentualFolha(totalFolha, totalEsperado)
           : null,
       kind: "pct",
     },

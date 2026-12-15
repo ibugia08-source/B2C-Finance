@@ -27,6 +27,14 @@ loadEnv();
 import { ESTRUTURA } from "@/lib/services/limpar-sistema";
 
 async function main() {
+  // Plano de reestruturação 4.6: a MESMA recusa em produção do botão de
+  // Configurações, antes de qualquer outra trava (APP_ENV=production,
+  // VERCEL_ENV=production ou URL de banco remota). Não há opção que libere.
+  const { ehProducao, MSG_PRODUCAO } = await import("@/lib/limpar-sistema-guarda");
+  if (ehProducao()) {
+    console.error(`\n✖ scripts/inicio-limpo.ts: ${MSG_PRODUCAO}\n`);
+    process.exit(1);
+  }
   assertDestructiveAllowed({
     script: "scripts/inicio-limpo.ts",
     allowEnvs: ["local", "staging"],

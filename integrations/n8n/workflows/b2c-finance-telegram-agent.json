@@ -3750,7 +3750,7 @@
       "apiVersion": "v1",
       "readOnly": false,
       "writeMode": "confirmation-buttons",
-      "knowledgeVersion": "1.0.0+5c189ea26dc2",
+      "knowledgeVersion": "1.0.0+c9fc52652737",
       "knowledgeCollection": "b2c_finance_conhecimento",
       "systemPrompt": "docs/AI_AGENT_SYSTEM_PROMPT.md (prompt-base + prompt-escrita)",
       "requiredScopes": [

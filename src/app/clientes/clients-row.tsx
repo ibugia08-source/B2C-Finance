@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ClientActions } from "./row-actions";
+import { CoherenceBadge } from "./coherence-badge";
 import type { ClientColumn, ColumnCtx } from "./columns";
 import type { ClientRow } from "./clients-table";
 
@@ -44,6 +45,7 @@ function ClientRowDesktopInner({
       </TableCell>
       <TableCell className="font-medium">
         <span className="hover:underline">{client.name}</span>
+        <CoherenceBadge alerts={client.coherence} />
       </TableCell>
       {columns.map((col) => (
         <TableCell

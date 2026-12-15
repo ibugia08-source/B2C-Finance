@@ -275,7 +275,8 @@ async function getYearlySeriesImpl(year: number): Promise<YearlySeries> {
       // TCV e AVULSAS (tudo que não é MRR) por competência — a mesma base do
       // card Faturamento total, para a série anual não divergir dele.
       prisma.billing.findMany({
-        where: { revenueType: { not: "MRR" }, status: { not: "CANCELED" }, competenceYear: year },
+        // Parcela de acordo (SETTLEMENT_ONLY) não é faturamento novo.
+        where: { revenueType: { not: "MRR" }, status: { not: "CANCELED" }, recognitionMode: "REVENUE", competenceYear: year },
         select: { amount: true, competenceMonth: true },
       }),
       prisma.extraRevenue.findMany({
@@ -650,6 +651,7 @@ async function getTcvClientsDetailImpl(period: Period): Promise<NamedValue[]> {
     where: {
       revenueType: "TCV",
       status: { not: "CANCELED" },
+      recognitionMode: "REVENUE",
       OR: months.map(({ y, m }) => ({ competenceYear: y, competenceMonth: m })),
     },
     select: { amount: true, clientId: true, client: { select: { name: true } } },

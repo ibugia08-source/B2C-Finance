@@ -17,8 +17,9 @@ import { requirePagePermission } from "@/lib/auth/viewer";
 import {
   EmployeeDialog, EmployeeActions, GeneratePayrollButton,
   PayrollItemDialog, DeleteItemButton, PayrollStatusButtons,
-  CommissionDialog, DeleteCommissionButton, PayComplementButton,
+  CommissionDialog, DeleteCommissionButton, PayPendingItemsButton, EditItemDialog,
 } from "./dialogs";
+import { diaMesCivil, rotuloDaFolha } from "@/lib/folha-regras";
 import { Button } from "@/components/ui/button";
 import { Percent } from "lucide-react";
 import { EMPLOYEE_TYPE_LABEL, ITEM_KIND_LABEL } from "./_meta";
@@ -43,7 +44,7 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
     month = mesParam.month;
   }
 
-  const [summary, run, employeesRaw, commissionsRaw, clients] = await Promise.all([
+  const [summary, run, employeesRaw, commissionsRaw, clients, historicoRaw] = await Promise.all([
     getPayrollSummary(month, year),
     prisma.payroll.findFirst({
       where: { month, year },
@@ -64,7 +65,30 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
       },
     }),
     prisma.client.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.employeeSalaryHistory.findMany({
+      orderBy: [{ validFrom: "desc" }, { createdAt: "desc" }],
+      select: { id: true, employeeId: true, baseSalary: true, validFrom: true, reason: true },
+    }),
   ]);
+  // Histórico de salário por colaborador (serializado para o diálogo).
+  const historicoPorColaborador = new Map<
+    string,
+    { id: string; baseSalary: number; validFrom: string; reason: string | null }[]
+  >();
+  for (const h of historicoRaw) {
+    const lista = historicoPorColaborador.get(h.employeeId) ?? [];
+    lista.push({
+      id: h.id,
+      baseSalary: Number(h.baseSalary),
+      validFrom: h.validFrom.toISOString(),
+      reason: h.reason,
+    });
+    historicoPorColaborador.set(h.employeeId, lista);
+  }
+  const rotulo = rotuloDaFolha(month, year);
+  /** Situação de pagamento de cada item: "Pago em DD/MM" ou "A pagar". */
+  const situacao = (settledAt: Date | null) =>
+    settledAt ? `Pago em ${diaMesCivil(settledAt)}` : "A pagar";
   const commissions = commissionsRaw.map((c) => ({
     ...c,
     amount: Number(c.amount),
@@ -79,6 +103,7 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
   const employees = employeesRaw.map((e) => ({
     ...e,
     baseSalary: Number(e.baseSalary),
+    salaryHistory: historicoPorColaborador.get(e.id) ?? [],
   }));
   const activeEmployees = employees.filter((e) => e.active);
   const monthValue = `${year}-${String(month).padStart(2, "0")}`;
@@ -88,7 +113,11 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
     <div>
       <PageHeader
         title="Folha de pagamento"
-        description={`Competência ${String(month).padStart(2, "0")}/${year}`}
+        description={
+          run?.paidAt
+            ? `Folha de ${rotulo} (mês trabalhado) — paga em ${formatDateBR(run.paidAt)}`
+            : `Folha de ${rotulo} (mês trabalhado)`
+        }
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <EmployeeDialog />
@@ -139,7 +168,9 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
         <CardContent className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <h2 className="font-semibold">Folha {String(month).padStart(2, "0")}/{year}</h2>
+              {/* Mês de referência × data do pagamento: os dados existentes não
+                  são renumerados; a tela só mostra as duas datas. */}
+              <h2 className="font-semibold">Referente a {rotulo} (mês trabalhado)</h2>
               {run && (
                 <Badge variant={RUN_STATUS[run.status]?.variant ?? "secondary"}>
                   {RUN_STATUS[run.status]?.label ?? run.status}
@@ -147,7 +178,7 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
               )}
               {run?.paidAt && (
                 <span className="text-xs text-muted-foreground">
-                  paga em {formatDateBR(run.paidAt)}
+                  · paga em {formatDateBR(run.paidAt)}
                 </span>
               )}
             </div>
@@ -159,10 +190,10 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                   employees={activeEmployees.map((e) => ({ id: e.id, name: e.name }))}
                 />
                 {run.status === "PAID" && summary.pendingTotal > 0 && (
-                  <PayComplementButton
+                  <PayPendingItemsButton
                     runId={run.id}
                     amount={summary.pendingTotal}
-                    competencia={`${String(month).padStart(2, "0")}/${year}`}
+                    competencia={rotulo}
                   />
                 )}
                 <PayrollStatusButtons runId={run.id} status={run.status} />
@@ -201,9 +232,9 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                       title={item.employee.name}
                       aside={
                         <span className="flex items-center gap-1">
-                          {run.status === "PAID" && !item.settledAt && (
-                            <Badge variant="warning">a pagar</Badge>
-                          )}
+                          <Badge variant={item.settledAt ? "success" : "warning"}>
+                            {situacao(item.settledAt)}
+                          </Badge>
                           <Badge variant={negative ? "destructive" : "outline"}>
                             {ITEM_KIND_LABEL[item.kind] ?? item.kind}
                           </Badge>
@@ -215,11 +246,13 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                       {formatBRL(Number(item.amount))}
                     </Field>
                     {item.notes ? <Field label="Observação">{item.notes}</Field> : null}
-                    {run.status !== "PAID" || !item.settledAt ? (
-                      <MobileCardActions>
-                        <DeleteItemButton id={item.id} />
-                      </MobileCardActions>
-                    ) : null}
+                    <MobileCardActions>
+                      <EditItemDialog item={{
+                        id: item.id, kind: item.kind, amount: Number(item.amount),
+                        notes: item.notes, paid: !!item.settledAt, employeeName: item.employee.name,
+                      }} />
+                      {!item.settledAt && <DeleteItemButton id={item.id} kind={item.kind} />}
+                    </MobileCardActions>
                   </MobileCard>
                 );
               })}
@@ -228,7 +261,7 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
               </p>
               {run.status === "PAID" && summary.pendingTotal > 0 && (
                 <p className="px-1 text-right text-dense font-medium text-warning-ink">
-                  Complemento a pagar: {formatBRL(summary.pendingTotal)}
+                  Itens a pagar: {formatBRL(summary.pendingTotal)}
                 </p>
               )}
             </MobileCards>
@@ -239,6 +272,7 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                   <TableHead>Colaborador</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Observação</TableHead>
+                  <TableHead>Pagamento</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
@@ -254,13 +288,15 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                           <Badge variant={negative ? "destructive" : "outline"}>
                             {ITEM_KIND_LABEL[item.kind] ?? item.kind}
                           </Badge>
-                          {run.status === "PAID" && !item.settledAt && (
-                            <Badge variant="warning">a pagar</Badge>
-                          )}
                         </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {item.notes ?? "—"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={item.settledAt ? "success" : "warning"}>
+                          {situacao(item.settledAt)}
+                        </Badge>
                       </TableCell>
                       <TableCell
                         className={`text-right font-medium ${negative ? "text-red-600" : ""}`}
@@ -269,15 +305,19 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                         {formatBRL(Number(item.amount))}
                       </TableCell>
                       <TableCell className="text-right">
-                        {(run.status !== "PAID" || !item.settledAt) && (
-                          <DeleteItemButton id={item.id} />
-                        )}
+                        <div className="flex justify-end gap-1">
+                          <EditItemDialog item={{
+                            id: item.id, kind: item.kind, amount: Number(item.amount),
+                            notes: item.notes, paid: !!item.settledAt, employeeName: item.employee.name,
+                          }} />
+                          {!item.settledAt && <DeleteItemButton id={item.id} kind={item.kind} />}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
                 })}
                 <TableRow>
-                  <TableCell colSpan={3} className="font-semibold text-right">
+                  <TableCell colSpan={4} className="font-semibold text-right">
                     Total
                   </TableCell>
                   <TableCell className="text-right font-bold">
@@ -287,8 +327,8 @@ export default async function FolhaPage({ searchParams }: { searchParams: Search
                 </TableRow>
                 {run.status === "PAID" && summary.pendingTotal > 0 && (
                   <TableRow>
-                    <TableCell colSpan={3} className="text-right font-medium text-warning-ink">
-                      Complemento a pagar (lançamentos pós-pagamento)
+                    <TableCell colSpan={4} className="text-right font-medium text-warning-ink">
+                      Itens a pagar (lançados depois do pagamento da folha)
                     </TableCell>
                     <TableCell className="text-right font-semibold text-warning-ink">
                       {formatBRL(summary.pendingTotal)}

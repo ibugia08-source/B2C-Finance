@@ -7,6 +7,9 @@ import { revalidateAgency, revalidateFinance } from "@/lib/revalidate";
 import { tryPermission, NO_PERMISSION } from "@/lib/auth/viewer";
 import { parseBRL, toNumber as n } from "@/lib/format";
 import { getValidDueDateForMonth } from "@/lib/financial/due-date";
+import { auditUpdate } from "@/lib/audit";
+import { auditRetrato } from "@/lib/audit-retrato";
+import { randomUUID } from "crypto";
 import type { ActionResult } from "./clients";
 
 /**
@@ -614,7 +617,7 @@ export async function bulkSetMonthStatus(
 }
 
 /**
- * Remove CLIENTES SELECIONADOS da lista do mês (checkbox → Remover da lista).
+ * Remove CLIENTES SELECIONADOS da lista do mês (checkbox → "Remover do mês").
  * - Com cobrança no mês: cancela a cobrança (auditado).
  * - Sem cobrança no mês ("Sem cobrança"): cria um marcador CANCELADO na
  *   competência — o cliente some da lista, aparece em "Removidos do mês",
@@ -641,6 +644,9 @@ export async function bulkRemoveClientsFromList(
 
     let removed = 0;
     let skippedPartial = 0;
+    // Uma operação de "Remover do mês" = um correlationId na trilha.
+    const correlationId = randomUUID();
+    const motivoTrilha = `Removido do mês ${String(month).padStart(2, "0")}/${year} pela tela.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`;
 
     // 1) Cancela as cobranças existentes (quitadas ficam de fora; parciais
     //    com valor recebido também — cancelar esconderia o dinheiro que já
@@ -648,20 +654,28 @@ export async function bulkRemoveClientsFromList(
     if (billingIds.length) {
       const candidates = await prisma.billing.findMany({
         where: { id: { in: billingIds }, status: { notIn: ["PAID", "CANCELED"] } },
-        select: { id: true, clientId: true, paidTotal: true },
+        select: { id: true, clientId: true, paidTotal: true, status: true },
       });
       const bills = candidates.filter((b) => n(b.paidTotal) <= MONEY_EPSILON);
       skippedPartial = candidates.length - bills.length;
       if (bills.length) {
+        const agora = new Date();
         await prisma.billing.updateMany({
           where: { id: { in: bills.map((b) => b.id) } },
           data: {
             status: "CANCELED",
-            canceledAt: new Date(),
+            canceledAt: agora,
             canceledBy: viewer.email,
             cancelReason: cleanReason,
           },
         });
+        // AuditLog (plano 4.7): além do CollectionHistory, a trilha oficial.
+        for (const b of bills) {
+          await auditUpdate(prisma as any, "Billing", b.id,
+            { status: b.status, canceledAt: null, canceledBy: null, cancelReason: null },
+            { status: "CANCELED", canceledAt: agora, canceledBy: viewer.email, cancelReason: cleanReason },
+            { origin: "UI", reason: motivoTrilha, actorId: viewer.id, actorEmail: viewer.email, correlationId });
+        }
         await prisma.collectionHistory.createMany({
           data: bills.map((b) => ({
             billingId: b.id,
@@ -708,6 +722,10 @@ export async function bulkRemoveClientsFromList(
             revenueType: "MRR",
           },
         });
+        // Marcador cancelado: nasce já removido — a trilha guarda o retrato.
+        await auditRetrato(prisma as any, "Billing", marker.id, "CREATE",
+          { depois: { clientId: c.id, competenceMonth: month, competenceYear: year, amount: marker.amount, status: "CANCELED", canceledBy: viewer.email, cancelReason: cleanReason, marcador: true } },
+          { origin: "UI", reason: motivoTrilha, actorId: viewer.id, actorEmail: viewer.email, correlationId });
         await prisma.collectionHistory.create({
           data: {
             billingId: marker.id,

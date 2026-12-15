@@ -1661,7 +1661,7 @@
           "Despesas"
         ],
         "summary": "Despesas",
-        "description": "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje.\n\n**Scope obrigatório:** `expenses.read`.",
+        "description": "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje, NO PERÍODO — para todas as vencidas de qualquer mês, use `GET /expenses/overdue`. Sem `status`, as canceladas ficam de fora (peça `status=cancelado`).\n\n**Scope obrigatório:** `expenses.read`.",
         "security": [
           {
             "bearerAuth": [
@@ -1916,6 +1916,179 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/expenses/overdue": {
+      "get": {
+        "operationId": "listOverdueExpenses",
+        "tags": [
+          "Despesas"
+        ],
+        "summary": "Todas as despesas vencidas (qualquer mês)",
+        "description": "Despesas em aberto (pendente/devendo) com vencimento antes de hoje (dia civil, America/Bahia), de QUALQUER mês — sem o limite de mês de `GET /expenses`. Fora: paga, cancelada e compra de cartão já numa fatura (é paga pela fatura). Valor = saldo (parcial descontado). Mesma função da visão \"Todas as vencidas\" de Contas a Pagar e da linha de vencidas do Caixa: `meta.totals.openAmount` = `overdueExpenses.amount` de `/cash/summary`. Ordem: vencimento mais antigo primeiro.\n\n**Scope obrigatório:** `expenses.read`.",
+        "security": [
+          {
+            "bearerAuth": [
+              "expenses.read"
+            ]
+          }
+        ],
+        "x-required-scope": "expenses.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "$ref": "#/components/parameters/Identity"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/Expense"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "previousMonth": {
+                                "type": "boolean",
+                                "description": "Venceu antes do mês corrente."
+                              }
+                            },
+                            "required": [
+                              "previousMonth"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ListMeta"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "asOf": {
+                              "type": "string",
+                              "description": "Data de calendário (AAAA-MM-DD).",
+                              "format": "date"
+                            },
+                            "totals": {
+                              "type": "object",
+                              "properties": {
+                                "count": {
+                                  "type": "integer"
+                                },
+                                "openAmount": {
+                                  "type": "number",
+                                  "description": "Valor em reais, 2 casas."
+                                },
+                                "previousMonths": {
+                                  "type": "object",
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer"
+                                    },
+                                    "openAmount": {
+                                      "type": "number",
+                                      "description": "Valor em reais, 2 casas."
+                                    }
+                                  },
+                                  "required": [
+                                    "count",
+                                    "openAmount"
+                                  ]
+                                },
+                                "currentMonth": {
+                                  "type": "object",
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer"
+                                    },
+                                    "openAmount": {
+                                      "type": "number",
+                                      "description": "Valor em reais, 2 casas."
+                                    }
+                                  },
+                                  "required": [
+                                    "count",
+                                    "openAmount"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "count",
+                                "openAmount",
+                                "previousMonths",
+                                "currentMonth"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "totals"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3340,7 +3513,7 @@
           "Despesas"
         ],
         "summary": "Marcar despesa como paga",
-        "description": "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`).\n\n**Scope obrigatório:** `expenses.pay`. **Idempotency-Key obrigatória.** Registrada em Atividades da IA/API e no AuditLog.",
+        "description": "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`) = paga o saldo inteiro, hoje, mantendo a forma já gravada (como sempre). Campos OPCIONAIS (12/2026): `paidAt` (data do pagamento, não futura), `paidAmount` (menor que o saldo = parcial: a despesa continua pendente, `fullyPaid: false`, e `expense.openAmount` mostra o que falta; pagamentos parciais se somam) e `method` (forma de pagamento). Valor acima do saldo → 422.\n\n**Scope obrigatório:** `expenses.pay`. **Idempotency-Key obrigatória.** Registrada em Atividades da IA/API e no AuditLog.",
         "security": [
           {
             "bearerAuth": [
@@ -3372,7 +3545,29 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": false
+                "additionalProperties": false,
+                "properties": {
+                  "paidAt": {
+                    "type": "string",
+                    "description": "Data do pagamento. Padrão: hoje (America/Bahia). Não pode ser futura.",
+                    "format": "date"
+                  },
+                  "paidAmount": {
+                    "type": "number",
+                    "description": "Valor pago agora. Padrão: o saldo inteiro. Menor = parcial."
+                  },
+                  "method": {
+                    "type": "string",
+                    "description": "Forma de pagamento. Sem ela, mantém a já gravada.",
+                    "enum": [
+                      "cartao",
+                      "pix",
+                      "debito",
+                      "boleto",
+                      "dinheiro"
+                    ]
+                  }
+                }
               },
               "example": {}
             }
@@ -3413,12 +3608,17 @@
                         "alreadyPaid": {
                           "type": "boolean"
                         },
+                        "fullyPaid": {
+                          "type": "boolean",
+                          "description": "false = pagamento parcial; a despesa segue pendente (12/2026)."
+                        },
                         "expense": {
                           "$ref": "#/components/schemas/ExpenseDetail"
                         }
                       },
                       "required": [
                         "alreadyPaid",
+                        "fullyPaid",
                         "expense"
                       ]
                     },
@@ -5883,7 +6083,8 @@
             "type": "boolean"
           },
           "paymentMethod": {
-            "type": "string"
+            "type": "string",
+            "description": "Forma de pagamento (`origin`): cartao, pix, debito, boleto ou dinheiro."
           },
           "client": {
             "oneOf": [
@@ -5908,6 +6109,33 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Data do pagamento (12/2026). null = não paga ou paga antes do campo existir.",
+            "format": "date"
+          },
+          "paidAmount": {
+            "type": "number",
+            "description": "Total já pago (parcial acumulado; paga sem registro = valor cheio)."
+          },
+          "openAmount": {
+            "type": "number",
+            "description": "Saldo em aberto (valor − pago). 0 para paga/cancelada."
+          },
+          "partiallyPaid": {
+            "type": "boolean",
+            "description": "Em aberto com pagamento parcial."
+          },
+          "supplier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fornecedor (texto livre)."
           }
         },
         "required": [
@@ -5925,7 +6153,12 @@
           "paymentMethod",
           "client",
           "account",
-          "createdAt"
+          "createdAt",
+          "paidAt",
+          "paidAmount",
+          "openAmount",
+          "partiallyPaid",
+          "supplier"
         ]
       },
       "Upsell": {
@@ -6092,7 +6325,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/Metric"
             },
-            "description": "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha."
+            "description": "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha. Fonte única de recebimentos (adicionadas em dez/2026): esperado_competencia, recebido_referente_mes, recebido_no_mes, recuperacao, adiantamentos, outros_recebimentos, recebido_caixa. faturamento_esperado e recebido_competencia são legadas e mantêm o valor de sempre (ver docs/API.md)."
           }
         },
         "required": [
@@ -6193,7 +6426,7 @@
               },
               "payable": {
                 "type": "number",
-                "description": "Valor em reais, 2 casas."
+                "description": "Tudo o que sai no horizonte: despesas vencidas (qualquer mês) e da janela, faturas e folha aprovada."
               },
               "financedLiabilities": {
                 "type": "number",
@@ -6202,6 +6435,26 @@
               "projectedBalance": {
                 "type": "number",
                 "description": "Valor em reais, 2 casas."
+              },
+              "overdueExpensesPreviousMonths": {
+                "type": "number",
+                "description": "Despesas vencidas de meses anteriores, não pagas (saldo). Linha própria (12/2026)."
+              },
+              "overdueExpensesCurrentMonth": {
+                "type": "number",
+                "description": "Despesas vencidas neste mês, antes de hoje (saldo)."
+              },
+              "expensesInWindow": {
+                "type": "number",
+                "description": "Despesas que vencem de hoje até o fim do horizonte (saldo)."
+              },
+              "cardInvoices": {
+                "type": "number",
+                "description": "Faturas de cartão no horizonte (total − pago)."
+              },
+              "approvedPayroll": {
+                "type": "number",
+                "description": "Folha aprovada cujo pagamento (dia 5 do mês seguinte, estimado) cai no horizonte."
               }
             },
             "required": [
@@ -6211,8 +6464,51 @@
               "overdueReceivableNotIncluded",
               "payable",
               "financedLiabilities",
-              "projectedBalance"
+              "projectedBalance",
+              "overdueExpensesPreviousMonths",
+              "overdueExpensesCurrentMonth",
+              "expensesInWindow",
+              "cardInvoices",
+              "approvedPayroll"
             ]
+          },
+          "commitmentLabel": {
+            "type": "string",
+            "description": "Rótulo do compromisso: \"Contas vencidas + vencendo em N dias\" (12/2026)."
+          },
+          "overdueExpenses": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "amount": {
+                "type": "number",
+                "description": "Mesmo total de GET /expenses/overdue."
+              },
+              "previousMonths": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "Valor em reais, 2 casas."
+                  }
+                },
+                "required": [
+                  "count",
+                  "amount"
+                ]
+              }
+            },
+            "required": [
+              "count",
+              "amount",
+              "previousMonths"
+            ],
+            "description": "Parte vencida do compromisso (12/2026)."
           },
           "month": {
             "type": "object",
@@ -6270,6 +6566,8 @@
           "breakdown",
           "next30Days",
           "projection",
+          "commitmentLabel",
+          "overdueExpenses",
           "month"
         ]
       },

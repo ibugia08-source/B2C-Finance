@@ -96,6 +96,9 @@ export default async function ClientDetailLayout({
   const { getNextScheduledStatusChange } = await import("@/lib/clients/status-history");
   const hoje = todayKey();
   const programada = await getNextScheduledStatusChange(client.id, hoje);
+  // Incoerências status × cobrança (aviso na ficha; só sinaliza).
+  const { carregarAlertasDoCliente } = await import("@/lib/services/coherence-alerts");
+  const incoerencias = await carregarAlertasDoCliente(client.id, { today: hoje });
 
   return (
     <div>
@@ -108,6 +111,7 @@ export default async function ClientDetailLayout({
           today: hoje,
           scheduled: programada ? { status: programada.status, from: programada.from } : null,
         }}
+        coherence={incoerencias}
         upsell={
           canUpsell
             ? { services: upsellServices, offers: upsellOffers }

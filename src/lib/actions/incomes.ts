@@ -127,11 +127,9 @@ export async function saveIncome(formData: FormData) {
 }
 
 export async function deleteIncome(id: string) {
-  await requirePermission("receitas.excluir");
-  const income = await prisma.income.findFirst({
-    where: { id },
-    select: { billingId: true, paymentId: true },
-  });
+  const viewer = await requirePermission("receitas.excluir");
+  // Linha inteira: é o retrato que vai para a trilha antes da exclusão.
+  const income = await prisma.income.findFirst({ where: { id } });
   if (!income) return { ok: false as const, error: "Entrada não encontrada." };
   // Entrada de CONCILIAÇÃO (espelho de um pagamento de cobrança) não se
   // apaga por aqui: sumir com ela deixaria a cobrança "paga" com um caixa
@@ -143,7 +141,19 @@ export async function deleteIncome(id: string) {
       error:
         "Esta entrada é o espelho de um pagamento de cobrança. Exclua o pagamento na Gestão do Mês (a cobrança reabre e o caixa é ajustado junto).",
     };
-  await prisma.income.delete({ where: { id } });
+  // A exclusão continua física (plano 4.6), mas agora deixa rastro: o
+  // retrato da entrada vai para o AuditLog NA MESMA transação do delete —
+  // ou os dois acontecem, ou nenhum.
+  const { auditRetrato } = await import("@/lib/audit-retrato");
+  await prisma.$transaction(async (tx) => {
+    await auditRetrato(tx, "Income", id, "DELETE", { antes: income }, {
+      origin: "UI",
+      reason: "Entrada excluída pela tela de Receitas.",
+      actorId: viewer.id,
+      actorEmail: viewer.email,
+    });
+    await tx.income.delete({ where: { id } });
+  });
   revalidateFinance();
   return { ok: true as const };
 }

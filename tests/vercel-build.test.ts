@@ -30,7 +30,8 @@ describe("build da Vercel", () => {
     const p = planoDeBuild({ B2C_SKIP_DB_STEPS: ULTIMA }, ULTIMA);
     expect(p.pulaBanco).toBe(true);
     expect(cmd(p)).toEqual(["prisma generate", "next build"]);
-    expect(ULTIMA).toBe("20260929100000_messaging_identity_preferences");
+    // Reestruturação 2026-12: M1 e M2 (aditivas) passaram a ser as últimas.
+    expect(ULTIMA).toBe("20261215110000_folha_reajuste_vinculo");
   });
 
   it("recusa: valor que não é migration, migration anterior (commit trouxe migration nova) e migration inexistente", () => {

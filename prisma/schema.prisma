@@ -787,6 +787,18 @@ model Transaction {
   cardInvoiceMonth Int? // 1-12
   cardInvoiceYear  Int?
 
+  // ===== Contas a Pagar: pagamento real (Reestruturação 2026-12 · M1) =====
+  // Todos NULL: despesas antigas pagas ficam sem data e são só SINALIZADAS.
+  // A forma de pagamento continua em `origin`; a categoria em `categoryId`.
+  /// Data em que a despesa foi efetivamente paga (informada pelo usuário).
+  paidAt     DateTime? @db.Timestamptz(3)
+  /// Valor efetivamente pago (menor que `amount` = pagamento parcial).
+  paidAmount Decimal?  @db.Decimal(14, 2)
+  /// Fornecedor em texto livre (cadastro próprio fica para depois — F13).
+  supplier   String?
+  /// Folha que originou esta despesa (M2). Sem FK de propósito: nunca cascateia.
+  payrollId  String?
+
   // Dono do registro (conta multiusuário).
   ownerId String?
   owner   User?   @relation("OwnerTransaction", fields: [ownerId], references: [id])
@@ -806,6 +818,8 @@ model Transaction {
   @@index([expenseType])
   @@index([recurrenceGroupId])
   @@index([ownerId])
+  @@index([type, status, dueDate])
+  @@index([payrollId])
 }
 
 model Installment {
@@ -1885,11 +1899,13 @@ model Billing {
   //   → conta no mês, com "!" discreto de atraso.
   // paidInDifferentMonth: quitada em mês POSTERIOR à competência
   //   → o mês original permanece inadimplente na contabilidade gerencial e
-  //   o valor entra no mês do pagamento como RECEITA EXTRA automática.
+  //   o valor conta no mês do pagamento como RECUPERAÇÃO, lida direto dos
+  //   pagamentos (PaymentApplication). NÃO gera mais Receita Extra: Receita
+  //   Extra é só manual (docs/METRICAS_FINANCEIRAS.md).
   isLate               Boolean @default(false)
   paidInDifferentMonth Boolean @default(false)
 
-  extraRevenue ExtraRevenue? // receita extra automática gerada (recuperação)
+  extraRevenue ExtraRevenue? // receita extra automática LEGADA (não é mais gerada; ignorada nas métricas)
   ownerId      String?
   owner        User?         @relation("OwnerBilling", fields: [ownerId], references: [id])
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
@@ -1923,10 +1939,13 @@ model Billing {
 
 // ===== Receita Extra (camada GERENCIAL do faturamento) ====================
 // Regra oficial: Faturamento = Recebimentos do mês correto + Receitas Extras.
-// Pagamento de cobrança de competência ANTERIOR recebido em mês posterior
-// vira Receita Extra AUTOMÁTICA (RECOVERY_OF_OVERDUE) no mês do pagamento —
-// o mês original permanece inadimplente no fechamento. Idempotência:
-// originBillingId é ÚNICO (nunca há 2 receitas extras para a mesma cobrança).
+// Receita Extra é APENAS MANUAL (regra vigente, docs/METRICAS_FINANCEIRAS.md).
+// Pagamento de cobrança de competência ANTERIOR recebido em mês posterior é
+// RECUPERAÇÃO de inadimplência, lida direto dos pagamentos (aplicações) no
+// mês do pagamento — o código NÃO gera mais Receita Extra AUTOMÁTICA
+// (payment-accounting.ts, src/lib/extra-revenue-meta.ts). Linhas AUTOMATIC
+// (RECOVERY_OF_OVERDUE) que existirem são legado e ficam fora das métricas.
+// originBillingId continua ÚNICO por causa desse legado.
 // NÃO é caixa (o Payment/Income já registram o dinheiro) — é classificação.
 
 enum ExtraRevenueType {
@@ -2095,8 +2114,30 @@ model Employee {
   payrollItems      PayrollItem[]
   commissions       Commission[]
   salesOwnedClients Client[]                  @relation("ClientSalesOwner")
+  salaryHistory     EmployeeSalaryHistory[]
 
   @@index([active])
+  @@index([ownerId])
+}
+
+/// Histórico de salário-base (Reestruturação 2026-12 · M2).
+///
+/// Reajuste grava uma linha nova com a vigência, em vez de sobrescrever o
+/// cadastro ou exigir recriar o colaborador. `Employee.baseSalary` continua
+/// como cache do valor ATUAL. A geração da folha usa o valor vigente na
+/// competência. Restrict: o histórico nunca some por cascata.
+model EmployeeSalaryHistory {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  baseSalary Decimal  @db.Decimal(14, 2)
+  validFrom  DateTime @db.Date
+  reason     String?
+  createdBy  String?
+  ownerId    String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([employeeId, validFrom])
   @@index([ownerId])
 }
 
@@ -2142,6 +2183,9 @@ model PayrollItem {
   ownerId    String?
   owner      User?           @relation("OwnerPayrollItem", fields: [ownerId], references: [id])
   createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  /// Última edição do item (M2). NULL = nunca editado; sem @updatedAt
+  /// automático para não exigir NOT NULL em tabela existente.
+  updatedAt  DateTime?       @db.Timestamptz(3)
 
   @@index([payrollId])
   @@index([employeeId])

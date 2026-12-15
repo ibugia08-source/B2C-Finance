@@ -36,6 +36,7 @@ import { filaDeCobranca } from "@/lib/services/collection-tasks";
 import { urlConfigurada, segredoConfigurado } from "@/lib/integrations/avancecrm";
 import { emissaoConfigurada } from "@/lib/integrations/gateway";
 import { ReguaDoDia } from "./regua-do-dia";
+import { getRecebimentosPeriodo } from "@/lib/metrics/recebimentos-mes";
 
 const BUCKET_META: Record<AgingBucket, { label: string; variant: any }> = {
   "1-15": { label: "1–15 dias", variant: "warning" },
@@ -51,17 +52,13 @@ async function InadimplenciaPageInner() {
   await markOverdueBillings();
 
   const { start, end } = monthRange();
-  const [clients, recoveredAgg, regua] = await Promise.all([
+  const [clients, recebimentos, regua] = await Promise.all([
     getDelinquentClients(),
-    // Recuperação: receitas RECOVERY recebidas no mês (pagamento de vencidas)
-    prisma.income.aggregate({
-      where: {
-        revenueType: "RECOVERY",
-        status: "RECEIVED",
-        receivedAt: { gte: start, lt: end },
-      },
-      _sum: { amount: true },
-    }),
+    // Recuperação pela FONTE ÚNICA (recebimentos-mes.ts): o que foi APLICADO
+    // no mês a cobranças de competências anteriores e a parcelas de acordo.
+    // Antes somava o Income RECOVERY, que leva o valor cheio do pagamento —
+    // um pagamento a maior inflava o "Recuperado" com o excedente (crédito).
+    getRecebimentosPeriodo(start, end),
     // A régua PRIORIZADA (F3.9) vive aqui desde que o Modo Fila saiu: é a
     // mesma fila de score e tons, servida como lista de trabalho.
     filaDeCobranca(),
@@ -75,7 +72,7 @@ async function InadimplenciaPageInner() {
     : [];
 
   const totalVencido = clients.reduce((s, c) => s + c.totalOverdue, 0);
-  const recuperado = Number(recoveredAgg._sum.amount ?? 0);
+  const recuperado = recebimentos.recuperacaoInadimplentes;
   const buckets = clients.reduce(
     (acc, c) => ((acc[c.bucket] = (acc[c.bucket] ?? 0) + c.totalOverdue), acc),
     {} as Record<AgingBucket, number>
@@ -94,7 +91,7 @@ async function InadimplenciaPageInner() {
         <StatCard title="Clientes inadimplentes" value={String(clients.length)}
           intent={clients.length > 0 ? "negative" : "positive"} />
         <StatCard title="Recuperado no mês" value={formatBRL(recuperado)} intent="positive"
-          hint="pagamentos de cobranças vencidas" />
+          hint={recebimentos.legendas.recuperacaoInadimplentes} />
         <StatCard
           title="Crítico (31+ dias)"
           value={formatBRL((buckets["31-60"] ?? 0) + (buckets["60+"] ?? 0))}

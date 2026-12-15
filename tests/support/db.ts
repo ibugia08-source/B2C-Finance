@@ -105,6 +105,10 @@ export async function destroyOwner(owner: TestOwner) {
     });
     await prisma.contract.deleteMany({ where: { ownerId: owner.id } });
     await prisma.clientContact.deleteMany({ where: { client: { ownerId: owner.id } } });
+    // Histórico de salário (M2) tem FK Restrict: sai antes do colaborador.
+    await prisma.employeeSalaryHistory.deleteMany({
+      where: { OR: [{ ownerId: owner.id }, { employee: { ownerId: owner.id } }] },
+    });
     await prisma.employee.deleteMany({ where: { ownerId: owner.id } });
     await prisma.client.deleteMany({ where: { ownerId: owner.id } });
     await prisma.niche.deleteMany({ where: { ownerId: owner.id } });

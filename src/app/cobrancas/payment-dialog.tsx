@@ -13,9 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { registerBillingPayment } from "@/lib/actions/billings";
+import { getBillingClientStatus } from "@/lib/actions/clients";
+import { changeClientStatusAction } from "@/lib/actions/client-status";
 import { formatDateInputLocal } from "@/lib/format";
 import { showUndoToast } from "@/components/undo-toast";
 import { PAYMENT_METHOD_LABEL } from "./_meta";
+
+/** Valor só da tela: vira OTHER + nota "forma não informada" no envio. */
+const NAO_INFORMADO = "__NAO_INFORMADO__";
 
 /** Registra pagamento total (valor pré-preenchido) ou parcial (edite o valor). */
 export function PaymentDialog({
@@ -30,29 +35,85 @@ export function PaymentDialog({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Pagamento registrado de cliente em Prospecção: oferta de ativação.
+  const [ativar, setAtivar] = useState<{ clientId: string; from: string } | null>(null);
+
+  const dataBR = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : d);
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) {
+          setError(null);
+          setAtivar(null);
+        }
+      }}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Registrar pagamento</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground -mt-2">{billing.description}</p>
+        {ativar && (
+          <div className="space-y-3 text-sm">
+            <p>Pagamento registrado.</p>
+            <p className="rounded-lg border border-warning/50 bg-warning-soft px-3 py-2">
+              Este cliente está em Prospecção. Ativar a partir de {dataBR(ativar.from)}?
+            </p>
+            {error && <p className="text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Agora não
+              </Button>
+              <Button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    setError(null);
+                    const r = await changeClientStatusAction({
+                      clientId: ativar.clientId,
+                      status: "ACTIVE",
+                      effectiveFrom: ativar.from,
+                      reason: "Primeiro pagamento registrado",
+                    });
+                    if (r.ok) setOpen(false);
+                    else setError(r.error);
+                  })
+                }
+              >
+                {pending ? "Ativando…" : `Ativar a partir de ${dataBR(ativar.from)}`}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
         <form
           action={(fd) =>
             start(async () => {
               setError(null);
+              if (fd.get("method") === NAO_INFORMADO) {
+                fd.set("method", "OTHER");
+                const nota = String(fd.get("notes") ?? "").trim();
+                fd.set("notes", nota ? `${nota} (forma não informada)` : "forma não informada");
+              }
               const res = await registerBillingPayment(fd);
               if (res.ok) {
-                setOpen(false);
                 // Pagamento acima do saldo: o servidor diz quanto foi abatido
                 // de outras cobranças e quanto ficou de crédito.
                 if (res.warning) showUndoToast({ message: String(res.warning) });
+                // Cliente em Prospecção pagando (plano 4.2): pergunta se ativa
+                // a partir da data do pagamento. Nada muda sem o clique.
+                const cli = await getBillingClientStatus(billing.id);
+                if (cli && (cli.status === "PROSPECT" || cli.status === "LEAD")) {
+                  setAtivar({ clientId: cli.clientId, from: String(fd.get("paidAt") ?? "") });
+                } else setOpen(false);
               } else setError(res.error);
             })
           }
-          className="grid grid-cols-2 gap-3"
+          className={`grid grid-cols-2 gap-3${ativar ? " hidden" : ""}`}
         >
           <input type="hidden" name="billingId" value={billing.id} />
           <div>
@@ -74,10 +135,14 @@ export function PaymentDialog({
           </div>
           <div>
             <Label>Forma</Label>
-            <Select name="method" defaultValue="PIX">
+            {/* Sem Pix presumido (plano 4.8): o usuário escolhe. "Não
+                informado" grava OTHER com a nota "forma não informada". */}
+            <Select name="method" defaultValue="" required>
+              <option value="" disabled>Escolha…</option>
               {Object.entries(PAYMENT_METHOD_LABEL).map(([v, l]) => (
                 <option key={v} value={v}>{l}</option>
               ))}
+              <option value={NAO_INFORMADO}>Não informado</option>
             </Select>
           </div>
           {accounts.length > 0 ? (

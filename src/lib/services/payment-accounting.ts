@@ -625,8 +625,25 @@ export async function revertBillingPayment(
       },
     });
 
-    // Trilha do estorno, dentro da transação (03 §4.1).
-    await auditEvent(tx as any, "Payment", paymentId, "REVERSE", ctx);
+    // Trilha do estorno, dentro da transação (03 §4.1). A mesma linha REVERSE
+    // agora guarda o RETRATO do pagamento apagado em `oldValue` (plano 4.6):
+    // valor, data, forma e aplicações — o Payment some do banco operacional,
+    // a trilha não.
+    const { auditRetrato } = await import("@/lib/audit-retrato");
+    await auditRetrato(tx as any, "Payment", paymentId, "REVERSE", {
+      antes: {
+        id: payment.id,
+        billingId: payment.billingId,
+        clientId: b.clientId,
+        amount: payment.amount,
+        paidAt: payment.paidAt,
+        method: payment.method,
+        status: payment.status,
+        accountId: payment.accountId,
+        notes: payment.notes,
+        aplicacoes: payment.applications.map((a) => ({ billingId: a.billingId, amount: a.amount })),
+      },
+    }, ctx);
     await auditUpdate(
       tx as any, "Billing", b.id,
       { paidTotal: n(b.paidTotal), status: b.status },

@@ -43,6 +43,7 @@ import {
 } from "./columns";
 import type { ClientRow, StatusContext } from "./clients-table";
 import { ClientStatusCell } from "./status-change-dialog";
+import { CoherenceBadge } from "./coherence-badge";
 
 /**
  * AGRUPAMENTO DA CARTEIRA (F1.16 · ref. 02 §4.1).
@@ -355,6 +356,10 @@ export function ClientsPanel({
                     <Link href={`/clientes/${c.id}`} className="hover:underline">
                       {c.name}
                     </Link>
+                    {c.archivedAt && (
+                      <span className="text-[10px] uppercase text-muted-foreground">arquivado</span>
+                    )}
+                    <CoherenceBadge alerts={c.coherence} />
                   </span>
                 }
                 aside={

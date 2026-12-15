@@ -107,7 +107,7 @@ O status do cliente tem vigência. A fonte é o histórico `ClientStatusHistory`
 | `GET /clients` · `GET /clients/:id` | `clients.read` |
 | `GET /clients/:id/status-history` | `client_status.read` |
 | `GET /receivables` · `GET /receivables/:id` | `receivables.read` |
-| `GET /expenses` · `GET /expenses/:id` | `expenses.read` |
+| `GET /expenses` · `GET /expenses/:id` · `GET /expenses/overdue` | `expenses.read` |
 | `GET /cash/summary` | `cash.read` |
 | `GET /upsells` | `upsells.read` |
 | `GET /routine/daily` | `routine.read` |
@@ -134,8 +134,18 @@ Retorna os indicadores oficiais do mês. Eles saem do **mesmo motor de métricas
   - Resultado: `resultado_mes`, `margem_gerencial`, `percentual_recorrencia`, `percentual_realizacao`.
   - Clientes: `clientes_ativos`, `novos_clientes`, `churn_quantidade`, `churn_valor`, `churn_rate`, `ticket_medio`.
   - Custos: `custo_por_cliente`, `percentual_folha`.
+  - **Fonte única de recebimentos (adicionadas em dez/2026, plano de reestruturação §4.1):** `esperado_competencia`, `recebido_referente_mes`, `recebido_no_mes`, `recuperacao`, `adiantamentos`, `outros_recebimentos`, `recebido_caixa`. Todas `currency`.
 - **`unit`:** `currency`, `percent` ou `count`.
 - **Valor nulo:** `null` significa que o indicador não é calculável (por exemplo, denominador zero).
+- **Chaves legadas (dez/2026):** `faturamento_esperado` e `recebido_competencia` **mantêm o valor de sempre** para não mudar o número de integrações já ligadas (o relatório do bot lê `recebido_competencia` como "recebido no mês"). Na prática, `faturamento_esperado` = `faturamento_total` e `recebido_competencia` = `recebido_caixa`. Os números por definição estão nas chaves novas:
+  - `esperado_competencia`: soma das cobranças da competência com `recognitionMode = REVENUE`, sem canceladas e sem renegociadas (é o "Faturamento esperado" da Gestão do Mês);
+  - `recebido_referente_mes`: aplicado às cobranças da competência em qualquer data (inclui parciais; não inclui receita extra);
+  - `recebido_no_mes`: aplicado a cobranças com pagamento dentro do mês, de qualquer competência (inclui parciais; não inclui receita extra);
+  - `recuperacao` e `adiantamentos`: partes de `recebido_no_mes` aplicadas a competências anteriores (e parcelas de acordo) e posteriores;
+  - `outros_recebimentos`: Receita Extra manual + entradas avulsas, sempre separado;
+  - `recebido_caixa` = `recebido_no_mes` + `outros_recebimentos` (o "Recebido" do Dashboard).
+  - **Ponte:** `recebido_no_mes` = referente pago no mês + `recuperacao` + `adiantamentos`.
+- **`percentual_folha`:** folha APROVADA ou PAGA da competência, líquida (desconto negativo; rascunho não entra) ÷ `faturamento_total`. Faturamento zero → `null`. A fórmula não mudou; a descrição do registry passou a dizer isso explicitamente.
 
 ### 3.3 `GET /clients`
 
@@ -217,20 +227,31 @@ A **posição de hoje**, com a **mesma regra e a mesma função** da tela Inadim
 | Parâmetro | Descrição |
 |---|---|
 | `dateFrom`, `dateTo` | Janela pela **data do lançamento**, inclusiva. O padrão é o mês atual. |
-| `status` | `pendente`, `pago`, `cancelado` ou `vencida`. `vencida` é pendente com vencimento antes de hoje, a mesma regra da tela. `pendente` exclui as vencidas. |
+| `status` | `pendente`, `pago`, `cancelado` ou `vencida`. `vencida` é pendente com vencimento antes de hoje, a mesma regra da tela, **dentro do período**. `pendente` exclui as vencidas. |
 | `category` | Id ou nome da categoria. |
 
-- **O que entra:** só lançamentos do tipo despesa.
-- **Item:** `id`, `description`, `amount`, `date`, `dueDate`, `status` (o derivado), `rawStatus`, `category`, `type`, `recurrence`, `recurring`, `paymentMethod`, `client` e `account`.
+- **O que entra:** só lançamentos do tipo despesa. **Sem `status`, as canceladas ficam de fora** (desde 12/2026 "excluir" na tela cancela em vez de apagar; peça `status=cancelado` para vê-las).
+- **Item:** `id`, `description`, `amount`, `date`, `dueDate`, `status` (o derivado), `rawStatus`, `category`, `type`, `recurrence`, `recurring`, `paymentMethod`, `client` e `account`. **Acrescentados em 12/2026:** `paidAt` (data do pagamento; `null` em despesa paga antes do campo existir), `paidAmount` (total pago; parcial acumulado), `openAmount` (saldo em aberto), `partiallyPaid` e `supplier` (fornecedor).
 - **Totais:** `meta.totalAmount` soma o filtro inteiro.
+
+### 3.6.1 `GET /expenses/overdue` (12/2026)
+
+**Todas** as despesas vencidas e não pagas, de **qualquer mês** (sem o limite de mês de `GET /expenses`).
+
+- **Regra:** pendente/devendo com vencimento (ou, sem vencimento, a data) antes de hoje (dia civil, America/Bahia). Fora: paga, cancelada e compra de cartão que já está numa fatura (é paga pela fatura).
+- **Valor:** o saldo (`openAmount`), com o pagamento parcial já descontado.
+- **Mesma função** da visão "Todas as vencidas" de Contas a Pagar e da linha de vencidas do Caixa: `meta.totals.openAmount` = `overdueExpenses.amount` de `GET /cash/summary`.
+- **Item:** o mesmo de `GET /expenses`, mais `previousMonth` (venceu antes do mês corrente).
+- **`meta`:** `asOf` e `totals` (`count`, `openAmount`, `previousMonths`, `currentMonth`). Paginação normal (`page`, `pageSize`); ordem: vencimento mais antigo primeiro.
 
 ### 3.7 `GET /cash/summary`
 
-Usa as mesmas fontes da tela Caixa (`getLiquidez` e `getCashSummary`).
+Usa as mesmas fontes da tela Caixa (`getLiquidez` e `getCashSummary`). Desde 12/2026, a projeção é **uma só** para `/caixa` e `/fluxo` (mesma janela de 30 dias, mesmas linhas).
 
-- **Posição de hoje:** `available`, `accountsBalance`, `commitments` e `breakdown[]`.
+- **Posição de hoje:** `available`, `accountsBalance`, `commitments` e `breakdown[]`. `commitments` = contas vencidas (**de qualquer mês**) + contas que vencem dentro da janela; o rótulo novo vem em `commitmentLabel` ("Contas vencidas + vencendo em N dias", antes "compromisso imediato").
 - **Próximos 30 dias:** `next30Days`.
-- **`projection`:** saldo projetado. A receber vencido **não entra** no saldo projetado e aparece em separado.
+- **`projection`:** saldo projetado. A receber vencido **não entra** no saldo projetado e aparece em separado. Cobrança **renegociada** não entra (as parcelas, sim — antes a dívida contava duas vezes). **Campos acrescentados em 12/2026** (abertura de `payable`): `overdueExpensesPreviousMonths` (vencidas de meses anteriores, linha própria), `overdueExpensesCurrentMonth`, `expensesInWindow`, `cardInvoices` e `approvedPayroll`. `payable` passou a incluir faturas de cartão e folha aprovada da janela, e a usar o saldo das despesas com pagamento parcial.
+- **`overdueExpenses`** (12/2026): `count`, `amount` e `previousMonths` — a parte vencida de `commitments`, igual a `GET /expenses/overdue`.
 - **`month`:** entradas, saídas e projeções de 30, 60 e 90 dias.
 
 ### 3.8 `GET /upsells`
@@ -278,6 +299,7 @@ Os relatórios exigem `reports.read`. **Cada seção** depende também do scope 
   | `indicators` | Os mesmos indicadores de `/dashboard/summary` | `dashboard.read` |
   | `portfolio` | Carteira por status **na competência** | `clients.read` ou `client_status.read` |
   | `receivables` | Contagem, totais e divisão por status | `receivables.read` |
+  | `receipts` | **Adicionada em dez/2026.** Recebimentos da competência pela fonte única (`src/lib/metrics/recebimentos-mes.ts`), o mesmo número do Dashboard, da Gestão do Mês e do relatório de recebimentos: `expected`, `receivedForCompetence` (+ `receivedForCompetenceBreakdown`: `paidWithinMonth`, `paidLater`, `paidInAdvance`), `receivedInMonth`, `overdueRecovery`, `advances`, `otherReceipts` (`manualExtraRevenue`, `looseIncome`, `total`), `overdueOpen`, `stillOpen`, `settlementInstallments`, `overpaymentToCredit`, `bridge`, `grandTotal`, `legends` | `receivables.read` |
   | `expenses` | Total e divisão por status | `expenses.read` |
 
 ### 3.11 `GET /search?q=…&type=client`
@@ -329,7 +351,15 @@ Os corpos são validados com Zod em modo estrito: campo desconhecido dá 400. Os
 | `POST /receivables/:id/payments` | `receivables.register_payment` | `registerPayment` (motor de Recebimentos) | 201, com `payment` e `receivable` |
 | `POST /expenses` | `expenses.create` | `salvarDespesa` | 201, com a despesa |
 | `PATCH /expenses/:id` | `expenses.update` | `salvarDespesa` | 200, com a despesa |
-| `POST /expenses/:id/pay` | `expenses.pay` | `setExpenseStatus` (motor) | 200, com `alreadyPaid` e `expense` |
+| `POST /expenses/:id/pay` | `expenses.pay` | `pagarDespesa` (motor) | 200, com `alreadyPaid`, `fullyPaid` e `expense` |
+
+**`POST /expenses/:id/pay` (corpo opcional, 12/2026).** Sem corpo (ou `{}`), o comportamento é o de sempre: paga o saldo inteiro, com a data de hoje, mantendo a forma de pagamento já gravada. Campos opcionais:
+
+- `paidAt` (`AAAA-MM-DD`): data do pagamento. Não pode ser futura.
+- `paidAmount`: valor pago agora. Menor que o saldo = **pagamento parcial**: a despesa continua `pendente`, `fullyPaid` vem `false` e `expense.openAmount` mostra o que falta. Pagamentos parciais se somam. Acima do saldo → 422.
+- `method`: `cartao`, `pix`, `debito`, `boleto` ou `dinheiro`. Sem ele, a forma já gravada fica.
+
+`POST /expenses` e `PATCH /expenses/:id` passaram a gravar o `AuditLog` dentro de `salvarDespesa` (a mesma trilha da tela); a edição não sobrescreve mais a forma de pagamento.
 | `POST /upsells` | `upsells.create` | `salvarUpsell` | 201, com a oportunidade |
 | `PATCH /upsells/:id` | `upsells.update` | `salvarUpsell` | 200, com a oportunidade |
 | `POST /routine/actions/:id/complete` | `routine.write` | `concluirAcaoDaRotina` | 200, com a ação |

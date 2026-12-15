@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { toNumber as n } from "@/lib/format";
 import { runWithoutScope } from "@/lib/auth/owner-scope";
 import { hojeCivilParaGravar } from "@/lib/civil-date";
+import { descricaoItensPagos } from "@/lib/folha-regras";
 
 /**
  * COMPLEMENTO DA FOLHA — lançamentos DEPOIS da folha paga.
@@ -14,25 +15,44 @@ import { hojeCivilParaGravar } from "@/lib/civil-date";
  *    (dinheiro pago não é reescrito — mesma regra da Importação Total);
  *  - lançamento adicionado a uma folha paga entra como A PAGAR
  *    (settledAt nulo) e NÃO altera o que já foi pago;
- *  - "Pagar complemento" cria uma NOVA despesa PAYROLL na data do
- *    pagamento (o caixa sai no mês em que sai de verdade) e carimba os
- *    itens cobertos;
+ *  - "Pagar itens pendentes" (antes "Pagar complemento") cria uma NOVA
+ *    despesa PAYROLL na data do pagamento informada, vinculada à folha
+ *    (`Transaction.payrollId`), e carimba os itens cobertos;
  *  - remover item só enquanto ele não foi coberto por pagamento — depois
- *    disso, a correção é um Desconto lançado como complemento.
+ *    disso, a correção é editar a linha: a diferença vira "Ajuste de …"
+ *    a pagar na mesma folha (updatePayrollItem).
+ *
+ * A palavra "complemento" saiu da TELA (reestruturação 2026-12); os nomes de
+ * função e as descrições antigas gravadas no banco ficam como estão.
  */
 
 /** Outro pagamento do complemento carimbou os itens antes — aborta a transação. */
 class ComplementoConcorrente extends Error {}
 
-const rotuloDaFolha = (month: number, year: number) =>
-  `${String(month).padStart(2, "0")}/${year}`;
-
 export type ResultadoComplemento =
   | { ok: true; total: number; itens: number; transactionId: string }
   | { ok: false; error: string };
 
+export type OpcoesPagamentoPendentes = {
+  /**
+   * Data CIVIL do pagamento (formato de gravação: meia-noite do processo,
+   * como parseDateBR/hojeCivilParaGravar). Padrão: hoje (dia da Bahia).
+   */
+  pagoEm?: Date;
+  /** Forma de pagamento (Transaction.origin). Padrão: "pix" (legado). */
+  origin?: string;
+};
+
+/**
+ * "PAGAR ITENS PENDENTES" (nome antigo na tela: "Pagar complemento"; o nome
+ * da função fica por compatibilidade). Cria UMA despesa PAYROLL vinculada à
+ * folha (`payrollId`), na data informada, com a descrição
+ * "Folha MM/AAAA — itens pagos em DD/MM". Despesas antigas com a descrição
+ * "Complemento da folha …" continuam como estão no banco.
+ */
 export async function pagarComplementoDaFolha(
-  runId: string
+  runId: string,
+  opcoes: OpcoesPagamentoPendentes = {}
 ): Promise<ResultadoComplemento> {
   const run = await prisma.payroll.findUnique({
     where: { id: runId },
@@ -43,7 +63,7 @@ export async function pagarComplementoDaFolha(
     return {
       ok: false,
       error:
-        "O complemento é para folha JÁ PAGA. Antes disso, marque a folha como paga — o pagamento normal cobre todos os itens.",
+        "“Pagar itens pendentes” é para folha JÁ PAGA. Antes disso, marque a folha como paga — o pagamento normal cobre todos os itens.",
     };
 
   const pendentes = run.items.filter((i) => i.settledAt == null);
@@ -58,10 +78,13 @@ export async function pagarComplementoDaFolha(
     return {
       ok: false,
       error:
-        "O complemento precisa ser positivo — só descontos não geram pagamento. Confira os lançamentos a pagar.",
+        "O valor dos itens pendentes precisa ser positivo — só descontos não geram pagamento. Confira os lançamentos a pagar.",
     };
 
-  const paidAt = new Date();
+  // Data CIVIL do pagamento: a informada ou hoje (dia da Bahia) — nunca o
+  // instante do clique, que depois das 21h caía no dia seguinte.
+  const paidAt = opcoes.pagoEm ?? hojeCivilParaGravar();
+  const origin = opcoes.origin ?? "pix";
   const ids = pendentes.map((i) => i.id);
   // IDEMPOTENTE (auditoria 25/09/2026): duplo clique rodava duas vezes e
   // criava DUAS despesas PAYROLL. Agora o carimbo vem PRIMEIRO, condicional
@@ -81,17 +104,17 @@ export async function pagarComplementoDaFolha(
       if (carimbo.count !== ids.length) throw new ComplementoConcorrente();
       const criada = await t.transaction.create({
         data: {
-          // Data CIVIL do pagamento (dia da Bahia) — a competência da despesa
-          // é lida pelo dia UTC; o instante "agora" depois das 21h caía no dia
-          // (e às vezes no mês) seguinte.
-          date: hojeCivilParaGravar(paidAt),
-          description: `Complemento da folha ${rotuloDaFolha(run.month, run.year)} — lançamentos pós-pagamento`,
+          // Data CIVIL do pagamento (ver acima) em `date` e `paidAt`.
+          date: paidAt,
+          paidAt,
+          description: descricaoItensPagos(run.month, run.year, paidAt),
           amount: total,
           type: "despesa",
-          origin: "pix",
+          origin,
           status: "pago",
           belongsTo: "empresa",
           expenseType: "PAYROLL",
+          payrollId: run.id,
           hash: null,
         },
         select: { id: true },
@@ -111,7 +134,7 @@ export async function pagarComplementoDaFolha(
   if (!tx)
     return {
       ok: false,
-      error: "Este complemento já foi pago (pagamento registrado ao mesmo tempo). Atualize a tela.",
+      error: "Estes itens já foram pagos (pagamento registrado ao mesmo tempo). Atualize a tela.",
     };
 
   return { ok: true, total, itens: pendentes.length, transactionId: tx.id };
@@ -126,7 +149,7 @@ export function podeRemoverItem(
     return {
       ok: false,
       error:
-        "Este item já foi coberto por um pagamento — dinheiro pago não é reescrito. Para corrigir, lance um Desconto como complemento.",
+        "Este item já foi pago — dinheiro pago não é reescrito. Para corrigir, edite a linha: a diferença entra como ajuste a pagar.",
     };
   return { ok: true };
 }

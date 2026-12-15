@@ -128,10 +128,11 @@ export async function montarChecklist(competence: Competence | string): Promise<
     prisma.transaction.count({
       where: { type: "despesa", date: { gte: inicio, lt: fim }, status: "pendente" },
     }),
-    prisma.transaction.count({ where: { type: "despesa", date: { gte: inicio, lt: fim } } }),
+    // Cancelada (antes: apagada) não conta como despesa do mês.
+    prisma.transaction.count({ where: { type: "despesa", date: { gte: inicio, lt: fim }, status: { not: "cancelado" } } }),
     // 4. Sem conta gerencial.
     prisma.transaction.count({
-      where: { type: "despesa", date: { gte: inicio, lt: fim }, categoryId: null },
+      where: { type: "despesa", date: { gte: inicio, lt: fim }, categoryId: null, status: { not: "cancelado" } },
     }),
     // 5. Folha fora de APPROVED/PAID.
     prisma.payroll.count({ where: { year: ano, month: mes, status: "DRAFT" } }),

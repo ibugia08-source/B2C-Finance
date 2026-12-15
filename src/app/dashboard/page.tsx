@@ -350,7 +350,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           metrica="liquidez_disponivel"
           hint={
             liquidez.compromissos > 0
-              ? `${formatBRL(liquidez.compromissos)} de compromisso imediato · projeção 30d: ${formatBRL(liquidez.projecao30d)}`
+              ? `${formatBRL(liquidez.compromissos)} em contas vencidas + vencendo em ${liquidez.janelaDias} dias · projeção 30d: ${formatBRL(liquidez.projecao30d)}`
               : `Projeção 30 dias: ${formatBRL(liquidez.projecao30d)}`
           }
           help={`Saldo das contas ativas de hoje, MENOS os compromissos imediatos — as contas a pagar já vencidas e as que vencem nos próximos ${liquidez.janelaDias} dias. É este número que responde "posso gastar?", não o saldo bruto. A projeção de 30 dias acrescenta as cobranças que vencem no período e subtrai as contas a pagar do mesmo prazo.`}
@@ -545,7 +545,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           value={ticketMedioGeral == null ? "—" : formatBRL(ticketMedioGeral)}
           help={metrics.ticket_medio.spec.formulaDescription}
           hint={`${clientsBlock.ativos} ativo(s)`} />
-        <SecondaryStat label="% Folha no faturamento" value={folhaPct == null ? "—" : `${folhaPct}%`}
+        <SecondaryStat label="% Folha no faturamento" value={folhaPct == null ? "Não calculável" : `${folhaPct}%`}
           help={metrics.percentual_folha.spec.formulaDescription}
           tone={folhaPct == null ? "default" : folhaPct > 40 ? "neg" : folhaPct > 25 ? "warn" : "pos"} />
         <SecondaryStat label="Faturamento total esperado" value={formatBRL(faturamentoTotalEsperado)}

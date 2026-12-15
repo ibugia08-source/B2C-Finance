@@ -6,6 +6,8 @@ import { SavedViews } from "@/components/saved-views";
 import { requirePagePermission } from "@/lib/auth/viewer";
 import { prisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/format";
+import { hojeCivil } from "@/lib/civil-date";
+import Link from "next/link";
 import { escopoAtual } from "@/lib/services/data-scope";
 import { filtroLembradoDoFluxo } from "@/lib/actions/fluxo";
 import {
@@ -46,10 +48,12 @@ type Params = {
   agencia?: string;
 };
 
-/** Meia-noite UTC: as datas do banco são ancoradas em UTC (F0.4). */
+/**
+ * Hoje (dia civil da Bahia) à meia-noite UTC — o MESMO "hoje" do /caixa
+ * (antes era o dia UTC, que depois das 21h já é amanhã e deslocava a janela).
+ */
 function hojeUTC(): Date {
-  const a = new Date();
-  return new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()));
+  return hojeCivil();
 }
 
 function dataDaUrl(v: string | undefined): Date | null {
@@ -220,7 +224,7 @@ export default async function FluxoPage({
           value={formatBRL(f.totalSaidas)}
           basis="caixa"
           tone="negative"
-          help="Despesas não pagas e faturas de cartão com vencimento no período, mais a folha aprovada cujo pagamento cai na janela. A compra do cartão não é contada junto com a fatura dela."
+          help="Despesas não pagas e faturas de cartão com vencimento no período, as despesas vencidas antes dele (linha própria no primeiro dia), a folha aprovada cujo pagamento cai na janela e as parcelas de passivos. A compra do cartão não é contada junto com a fatura dela. Mesma composição do Caixa."
         />
         <MetricCard
           title="Saldo ao fim do período"
@@ -230,6 +234,25 @@ export default async function FluxoPage({
           hint={`${iso(de).split("-").reverse().slice(0, 2).join("/")} a ${iso(ate).split("-").reverse().slice(0, 2).join("/")}`}
         />
       </div>
+
+      {f.resumo.despesasVencidasMesesAnteriores + f.resumo.despesasVencidasNoMes > 0 ? (
+        <p className="mb-4 rounded-card border border-warning/30 bg-warning-soft px-3 py-2.5 text-dense text-warning-ink">
+          <strong className="font-medium">
+            Entram no primeiro dia, em linha própria:{" "}
+            {f.resumo.quantidadeVencidasMesesAnteriores > 0 &&
+              `${formatBRL(f.resumo.despesasVencidasMesesAnteriores)} de despesas vencidas de meses anteriores (${f.resumo.quantidadeVencidasMesesAnteriores})`}
+            {f.resumo.quantidadeVencidasMesesAnteriores > 0 && f.resumo.quantidadeVencidasNoMes > 0 && " e "}
+            {f.resumo.quantidadeVencidasNoMes > 0 &&
+              `${formatBRL(f.resumo.despesasVencidasNoMes)} vencidas neste mês (${f.resumo.quantidadeVencidasNoMes})`}
+            .
+          </strong>{" "}
+          Elas continuam devidas até serem pagas ou canceladas — é a mesma conta do Caixa.{" "}
+          <Link href="/despesas?status=todas_vencidas" className="underline underline-offset-2">
+            Ver todas as vencidas
+          </Link>
+          .
+        </p>
+      ) : null}
 
       <Card className="mb-4">
         <CardContent className="p-4">

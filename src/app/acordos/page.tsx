@@ -9,6 +9,7 @@ import {
   receitaReconhecidaMes,
   vencidosWhere,
 } from "@/lib/services/contract-metrics";
+import { getPeriodRevenue } from "@/lib/services/revenue-metrics";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -114,6 +115,15 @@ export default async function ContratosPage({
     });
   };
 
+  // MRR OFICIAL (o do Dashboard): clientes MRR ativos na competência atual,
+  // pelo cadastro. O card "MRR em contratos formalizados" soma só contratos
+  // ativos — cliente cujo MRR existe só no cadastro fica de fora dele, e a
+  // diferença entre os dois aparece ao lado (plano de reestruturação §4.1).
+  const hojeMes = new Date();
+  const mesInicio = new Date(hojeMes.getFullYear(), hojeMes.getMonth(), 1);
+  const mesFim = new Date(hojeMes.getFullYear(), hojeMes.getMonth() + 1, 1);
+  const mrrOficial = (await getPeriodRevenue(mesInicio, mesFim)).mrr;
+
   const [contractsRaw, clients, servicesRaw, mrr, tcvAno, reconhecida, renov30, renov60, renov90] =
     await Promise.all([
       prisma.contract.findMany({
@@ -191,9 +201,15 @@ export default async function ContratosPage({
         <SavedViews module="acordos" />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
-        <StatCard title="MRR ativo" value={formatBRL(mrr)} intent="positive"
-          hint="recorrência mensal vigente" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+        <StatCard title="MRR oficial" value={formatBRL(mrrOficial)} intent="positive"
+          hint="o mesmo do Dashboard: clientes MRR ativos no mês" />
+        <StatCard title="MRR em contratos formalizados" value={formatBRL(mrr)}
+          hint={
+            Math.abs(mrrOficial - mrr) >= 0.01
+              ? `diferença de ${formatBRL(mrrOficial - mrr)} para o MRR oficial (clientes sem contrato ativo)`
+              : "contratos ativos; igual ao MRR oficial"
+          } />
         <StatCard title={`TCV vendido (${today.getFullYear()})`} value={formatBRL(tcvAno)}
           hint="valor contratado no ano" />
         <StatCard title="Reconhecida no mês" value={formatBRL(reconhecida)}

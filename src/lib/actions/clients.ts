@@ -189,17 +189,40 @@ export async function listEmployeeOptions(): Promise<{ id: string; name: string 
 }
 
 export async function deleteClient(id: string): Promise<ActionResult> {
-  await requirePermission("clientes.excluir");
+  const viewer = await requirePermission("clientes.excluir");
   try {
-    // Exclusão profunda: remove cobranças/pagamentos/contratos do cliente
-    // na ordem certa (Billing/Contract não têm cascade no banco).
-    const { deleteClientsDeep } = await import("@/lib/services/client-purge");
-    const res = await deleteClientsDeep([id]);
-    if (res.deleted === 0) return { ok: false, error: "Cliente não encontrado." };
+    // Plano 4.6: a tela não oferece mais a exclusão (oferece Arquivar). Se
+    // chamada, RECUSA cliente com cobrança/pagamento/receita/contrato e só
+    // apaga cliente sem movimento, com AuditLog.
+    const { excluirClientesSemMovimento } = await import("@/lib/services/client-purge");
+    const res = await excluirClientesSemMovimento([id], { id: viewer.id, email: viewer.email });
+    if (!res.ok) return { ok: false, error: res.error };
     revalidateAgency();
     return { ok: true };
   } catch (e: any) {
     return { ok: false, error: e?.message ?? "Falha ao excluir o cliente." };
+  }
+}
+
+/**
+ * ARQUIVAR / DESARQUIVAR cliente (plano 4.6): substitui a exclusão na tela.
+ * Só marca `archivedAt` (com AuditLog) — nada é apagado e as cobranças e
+ * pagamentos do cliente continuam nos totais e no histórico.
+ */
+export async function archiveClients(
+  ids: string[],
+  arquivar = true,
+  motivo?: string | null
+): Promise<ActionResult> {
+  const viewer = await requirePermission("clientes.excluir");
+  try {
+    const { arquivarClientes } = await import("@/lib/services/client-archive");
+    const r = await arquivarClientes(ids, arquivar, { id: viewer.id, email: viewer.email }, motivo);
+    if (!r.ok) return r;
+    revalidateAgency(ids.length === 1 ? { clientId: ids[0] } : undefined);
+    return { ok: true };
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? "Falha ao arquivar o cliente." };
   }
 }
 
@@ -326,6 +349,83 @@ export async function setClientModality(
   } catch (e: any) {
     const msg = e?.issues?.[0]?.message ?? e?.message ?? "Falha ao atualizar a modalidade.";
     return { ok: false, error: msg };
+  }
+}
+
+/**
+ * Status ATUAL do cliente de uma cobrança — o diálogo de pagamento usa para
+ * perguntar "Este cliente está em Prospecção. Ativar a partir de DD/MM?"
+ * (plano 4.2). Só leitura: nada muda sem o usuário confirmar.
+ */
+export async function getBillingClientStatus(
+  billingId: string
+): Promise<{ clientId: string; name: string; status: string } | null> {
+  if (!(await tryPermission("clientes.visualizar"))) return null;
+  const b = await prisma.billing.findFirst({
+    where: { id: billingId },
+    select: { client: { select: { id: true, name: true, status: true } } },
+  });
+  return b ? { clientId: b.client.id, name: b.client.name, status: b.client.status } : null;
+}
+
+// ---------- Mudança de modalidade MRR → TCV (fluxo com prévia) ----------
+
+export type ChangeToTcvInput = {
+  clientId: string;
+  /** Valor total (número ou texto pt-BR "3.000,00"). */
+  totalValue: number | string;
+  /** Prazo em meses; ignorado com `indefinite`. */
+  months: number | null;
+  indefinite?: boolean;
+  /** Competência da cobrança TCV, "YYYY-MM". */
+  competence: string;
+  /** Vencimento "YYYY-MM-DD" (opcional). */
+  dueDate?: string | null;
+};
+
+function entradaTcv(input: ChangeToTcvInput) {
+  return {
+    clientId: input.clientId,
+    valorTotal: typeof input.totalValue === "number" ? input.totalValue : parseBRL(String(input.totalValue ?? "")),
+    prazoMeses: input.indefinite ? null : input.months,
+    indeterminado: !!input.indefinite,
+    competencia: input.competence,
+    vencimento: input.dueDate ?? null,
+  };
+}
+
+/** PRÉVIA da mudança MRR → TCV (nada é gravado). */
+export async function previewChangeToTcv(input: ChangeToTcvInput) {
+  if (!(await tryPermission("clientes.editar"))) return NO_PERMISSION;
+  try {
+    const { previaMudancaParaTcv } = await import("@/lib/services/client-lifecycle");
+    return await previaMudancaParaTcv(entradaTcv(input));
+  } catch (e: any) {
+    return { ok: false as const, error: e?.message ?? "Falha ao montar a prévia." };
+  }
+}
+
+/**
+ * Mudança MRR → TCV confirmada: contrato MRR → ENDED, mensalidades futuras
+ * sem pagamento canceladas (Removidos do mês), contrato e cobrança TCV,
+ * termo comercial trocado, auditoria com correlationId.
+ */
+export async function changeClientToTcv(
+  input: ChangeToTcvInput
+): Promise<ActionResult & { canceled?: number; correlationId?: string }> {
+  const viewer = await tryPermission("clientes.editar");
+  if (!viewer) return NO_PERMISSION;
+  try {
+    const { mudarParaTcv } = await import("@/lib/services/client-lifecycle");
+    const r = await mudarParaTcv({
+      ...entradaTcv(input),
+      ator: { id: viewer.id ?? null, email: viewer.email ?? null },
+    });
+    if (!r.ok) return r;
+    revalidateAgency({ clientId: input.clientId });
+    return { ok: true, id: r.contratoTcvId, canceled: r.cobrancasCanceladas, correlationId: r.correlationId };
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? "Falha ao mudar para TCV." };
   }
 }
 
@@ -505,13 +605,18 @@ export async function bulkUpdateClients(input: {
   }
 }
 
-/** Exclusão em massa (deleteMany é escopado por dono). */
+/**
+ * Exclusão em massa (deleteMany é escopado por dono). Plano 4.6: recusa o
+ * lote inteiro se algum cliente tiver movimento (sugere arquivar); a tela
+ * oferece "Arquivar" no lugar.
+ */
 export async function bulkDeleteClients(ids: string[]): Promise<ActionResult> {
-  await requirePermission("clientes.excluir");
+  const viewer = await requirePermission("clientes.excluir");
   try {
     if (!ids.length) return { ok: false, error: "Selecione ao menos um cliente." };
-    const { deleteClientsDeep } = await import("@/lib/services/client-purge");
-    await deleteClientsDeep(ids);
+    const { excluirClientesSemMovimento } = await import("@/lib/services/client-purge");
+    const res = await excluirClientesSemMovimento(ids, { id: viewer.id, email: viewer.email });
+    if (!res.ok) return { ok: false, error: res.error };
     revalidateAgency();
     return { ok: true };
   } catch (e: any) {

@@ -2,7 +2,7 @@
 import { renewalCompetenceOptions } from "@/lib/renewal-expectation";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { useTransition, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -28,7 +28,7 @@ import {
   setClientLossReason,
   setClientQuickNotes,
   bulkUpdateClients,
-  bulkDeleteClients,
+  archiveClients,
 } from "@/lib/actions/clients";
 import { setClientMonthPayment } from "@/lib/actions/receivables-inline";
 import { undoQuickSettle } from "@/lib/actions/billings";
@@ -228,24 +228,25 @@ export function BulkActionBar({
   onClear: () => void;
   /** Competência em exibição + hoje (servidor): a vigência do status em massa. */
   statusContext: StatusContext;
-  /** Sem clientes.excluir → botão Excluir não aparece (backend também bloqueia). */
+  /** Sem clientes.excluir → botão Arquivar não aparece (backend também bloqueia). */
   canDelete?: boolean;
 }) {
   const [dialog, setDialog] = useState<BulkDialog>(null);
   const [pending, start] = useTransition();
 
-  async function runDelete() {
+  // Plano 4.6: a barra oferece ARQUIVAR no lugar de excluir — nada é
+  // apagado; cobranças, pagamentos e histórico continuam guardados.
+  async function runArchive() {
     if (
       !(await confirmAction({
-        title: `Excluir ${count} cliente${count === 1 ? "" : "s"} selecionado${count === 1 ? "" : "s"}?`,
-        description: "Não dá para desfazer.",
-        confirmLabel: "Excluir",
-        destructive: true,
+        title: `Arquivar ${count} cliente${count === 1 ? "" : "s"} selecionado${count === 1 ? "" : "s"}?`,
+        description: "Não apaga nada: cobranças, pagamentos e histórico continuam guardados. Dá para desarquivar depois.",
+        confirmLabel: "Arquivar",
       }))
     )
       return;
     start(async () => {
-      const res = await bulkDeleteClients(ids);
+      const res = await archiveClients(ids, true);
       if (!res.ok) showUndoToast({ message: String(res.error) });
       else onClear();
     });
@@ -272,11 +273,10 @@ export function BulkActionBar({
               <Button
                 size="sm"
                 variant="outline"
-                className="text-destructive"
                 disabled={pending}
-                onClick={runDelete}
+                onClick={runArchive}
               >
-                <Trash2 className="h-4 w-4 mr-1" /> Excluir
+                <Archive className="h-4 w-4 mr-1" /> Arquivar
               </Button>
             )}
             <Button size="sm" variant="ghost" onClick={onClear}>

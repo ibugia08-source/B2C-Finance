@@ -598,11 +598,12 @@ export async function cancelBilling(
         error: `Esta cobrança já tem ${formatBRL(n(b.paidTotal))} recebidos — estorne o pagamento antes de removê-la do mês.`,
       };
     const cleanReason = (reason ?? "").trim() || null;
+    const agora = new Date();
     await prisma.billing.update({
       where: { id },
       data: {
         status: "CANCELED",
-        canceledAt: new Date(),
+        canceledAt: agora,
         canceledBy: viewer.email,
         cancelReason: cleanReason,
       },
@@ -615,6 +616,16 @@ export async function cancelBilling(
         message: `Removida do ciclo de ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} por ${viewer.email}.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
       },
     });
+    // AuditLog (plano 4.7): a remoção pela tela entra na trilha oficial.
+    const { auditUpdate } = await import("@/lib/audit");
+    await auditUpdate(prisma as any, "Billing", id,
+      { status: b.status, canceledAt: b.canceledAt, canceledBy: b.canceledBy, cancelReason: b.cancelReason },
+      { status: "CANCELED", canceledAt: agora, canceledBy: viewer.email, cancelReason: cleanReason },
+      {
+        origin: "UI",
+        reason: `Removida do mês ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} pela tela.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
+        actorId: viewer.id, actorEmail: viewer.email,
+      });
     revalidateBilling(b.clientId);
     return { ok: true };
   } catch (e: any) {
@@ -694,6 +705,22 @@ export async function cancelBillingsBulk(
         })),
       }),
     ]);
+    // AuditLog (plano 4.7): uma linha por cobrança, amarradas pelo correlationId.
+    {
+      const { auditUpdate } = await import("@/lib/audit");
+      const { randomUUID } = await import("crypto");
+      const correlationId = randomUUID();
+      for (const b of removable) {
+        await auditUpdate(prisma as any, "Billing", b.id,
+          { status: b.status, canceledAt: null, canceledBy: null, cancelReason: null },
+          { status: "CANCELED", canceledAt: now, canceledBy: viewer.email, cancelReason: cleanReason },
+          {
+            origin: "UI",
+            reason: `Removida (em massa) do mês ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} pela tela.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
+            actorId: viewer.id, actorEmail: viewer.email, correlationId,
+          });
+      }
+    }
 
     const affectedClients = Array.from(new Set(removable.map((b) => b.clientId)));
     for (const clientId of affectedClients) revalidateBilling(clientId);
@@ -752,6 +779,16 @@ export async function restoreBilling(id: string): Promise<ActionResult> {
         message: `Recolocada no ciclo de ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} por ${viewer.email}.`,
       },
     });
+    // AuditLog (plano 4.7): a restauração guarda de onde veio (quem removeu e por quê).
+    const { auditUpdate } = await import("@/lib/audit");
+    await auditUpdate(prisma as any, "Billing", id,
+      { status: b.status, canceledAt: b.canceledAt, canceledBy: b.canceledBy, cancelReason: b.cancelReason },
+      { status, canceledAt: null, canceledBy: null, cancelReason: null },
+      {
+        origin: "UI",
+        reason: `Restaurada de "Removidos do mês" (${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear}) pela tela.`,
+        actorId: viewer.id, actorEmail: viewer.email,
+      });
     revalidateBilling(b.clientId);
     return { ok: true };
   } catch (e: any) {

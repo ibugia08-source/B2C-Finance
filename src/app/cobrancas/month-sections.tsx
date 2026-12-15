@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatBRL, formatPercent } from "@/lib/format";
+import { FOLHA_NAO_CALCULAVEL } from "@/lib/metrics/folha";
 import {
   incomeStatusMeta,
   cycleStatusMeta,
@@ -130,11 +131,37 @@ export type RecebimentoRow = {
   excluir: ExcluirRecebimento | null;
 };
 
+/**
+ * Totais da seção — vêm da FONTE ÚNICA (src/lib/metrics/recebimentos-mes.ts,
+ * via totaisDaGestaoDoMes). Os campos da ponte são opcionais só para não
+ * quebrar quem monta o objeto à mão.
+ */
 export type RecebimentosTotals = {
+  /** Recebido de cobranças no mês (caixa), sem receita extra. */
   recebido: number;
   aReceber: number;
   atrasado: number;
+  referentePagoNoMes?: number;
+  recuperacao?: number;
+  adiantamentos?: number;
+  receitaExtraManual?: number;
+  avulsas?: number;
+  outrosRecebimentos?: number;
+  totalGeral?: number;
+  recebidoReferenteAoMes?: number;
+  excedenteCredito?: number;
+  legendas?: Record<string, string>;
 };
+
+/** Linha secundária da ponte de recebimentos (rodapé da seção). */
+function PonteRow({ cols, label, value }: { cols: number; label: string; value: number }) {
+  return (
+    <TableRow className="bg-muted/10 text-xs text-muted-foreground">
+      <TableCell colSpan={cols}>{label}</TableCell>
+      <TableCell className="text-right stat-number">{formatBRL(value)}</TableCell>
+    </TableRow>
+  );
+}
 
 function recebimentoMeta(r: RecebimentoRow): StatusMeta {
   return r.kind === "billing" ? cycleStatusMeta(r.status) : incomeStatusMeta(r.status);
@@ -262,11 +289,66 @@ export function RecebimentosSection({
                   );
                 })}
                 <TableRow className="bg-muted/40 font-semibold">
-                  <TableCell colSpan={temExcluir ? 4 : 3}>Recebido no mês</TableCell>
+                  <TableCell colSpan={temExcluir ? 4 : 3}>
+                    Recebido no mês (cobranças)
+                    <span className="block text-[10px] font-normal text-muted-foreground">
+                      {totals.legendas?.recebidoNoMes ??
+                        "pago dentro do mês; inclui parciais; não inclui receita extra"}
+                    </span>
+                  </TableCell>
                   <TableCell className="text-right stat-number text-success">
                     {formatBRL(totals.recebido)}
                   </TableCell>
                 </TableRow>
+                {totals.referentePagoNoMes != null && (
+                  <>
+                    {/* PONTE: recebido no mês = referente pago no mês +
+                        recuperação + adiantamentos (plano §4.1). */}
+                    <PonteRow
+                      cols={temExcluir ? 4 : 3}
+                      label="↳ referente a este mês, pago no mês"
+                      value={totals.referentePagoNoMes}
+                    />
+                    <PonteRow
+                      cols={temExcluir ? 4 : 3}
+                      label="↳ recuperação de inadimplentes (meses anteriores e acordos)"
+                      value={totals.recuperacao ?? 0}
+                    />
+                    <PonteRow
+                      cols={temExcluir ? 4 : 3}
+                      label="↳ adiantamentos (meses futuros)"
+                      value={totals.adiantamentos ?? 0}
+                    />
+                    <PonteRow
+                      cols={temExcluir ? 4 : 3}
+                      label={`Outros recebimentos — receita extra ${formatBRL(totals.receitaExtraManual ?? 0)} + avulsas ${formatBRL(totals.avulsas ?? 0)}`}
+                      value={totals.outrosRecebimentos ?? 0}
+                    />
+                    <TableRow className="bg-muted/40 font-semibold">
+                      <TableCell colSpan={temExcluir ? 4 : 3}>
+                        Total geral do mês
+                        <span className="block text-[10px] font-normal text-muted-foreground">
+                          {totals.legendas?.totalGeral ?? "inclui receita extra"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right stat-number text-success">
+                        {formatBRL(totals.totalGeral ?? 0)}
+                      </TableCell>
+                    </TableRow>
+                    <PonteRow
+                      cols={temExcluir ? 4 : 3}
+                      label={`Recebido referente a este mês (em qualquer data — ${totals.legendas?.recebidoReferenteAoMes ?? "inclui parciais; não inclui receita extra"})`}
+                      value={totals.recebidoReferenteAoMes ?? 0}
+                    />
+                    {(totals.excedenteCredito ?? 0) > 0 && (
+                      <PonteRow
+                        cols={temExcluir ? 4 : 3}
+                        label="Pago a maior (virou crédito do cliente; fora do recebido)"
+                        value={totals.excedenteCredito ?? 0}
+                      />
+                    )}
+                  </>
+                )}
                 <TableRow className="bg-muted/20 text-sm">
                   <TableCell colSpan={temExcluir ? 4 : 3}>A receber (a vencer + atrasado)</TableCell>
                   <TableCell className="text-right stat-number">
@@ -434,19 +516,28 @@ export function FolhaSection({
   rows: FolhaRow[];
   total: number;
   runStatus: string | null;
-  pctOfRevenue: number;
+  /** % da folha do motor (APPROVED/PAID ÷ faturamento); null = não calculável. */
+  pctOfRevenue: number | null;
   canEdit: boolean;
   month: number;
   year: number;
 }) {
   const runMeta = runStatus ? payrollStatusMeta(runStatus) : null;
+  // Rascunho não entra no % (definição única do motor): dizer isso em vez de
+  // mostrar 0%.
+  const pctTexto =
+    runStatus === "DRAFT"
+      ? "rascunho fora do % da folha"
+      : pctOfRevenue == null
+        ? `% do faturamento: ${FOLHA_NAO_CALCULAVEL}`
+        : `${Math.round(pctOfRevenue * 100)}% do faturamento`;
   return (
     <SectionShell
       id="folha"
       title="Folha do Mês"
       subtitle={
         runStatus
-          ? `${runMeta?.label} · ${Math.round(pctOfRevenue * 100)}% do faturamento`
+          ? `${runMeta?.label} · ${pctTexto}`
           : "Folha ainda não gerada — prévia com salários e comissões do mês"
       }
       action={

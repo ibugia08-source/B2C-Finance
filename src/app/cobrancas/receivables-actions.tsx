@@ -95,6 +95,15 @@ export function StatusCell({
         <RestoreButton billingId={row.billingId!} name={row.name} />
       </div>
     );
+  if (row.cycleStatus === "RENEGOTIATED")
+    return (
+      <span
+        className="inline-flex items-center rounded-full border bg-muted px-2.5 h-6 text-xs text-muted-foreground"
+        title="O saldo desta cobrança foi para um acordo de renegociação: as parcelas do acordo é que ficam a receber."
+      >
+        Renegociada
+      </span>
+    );
   if (row.cycleStatus === "NO_CHARGE")
     return (
       <span
@@ -316,7 +325,7 @@ export function RowActions({
   accounts: { id: string; name: string }[];
   primary?: boolean;
 }) {
-  const open = row.billingId && !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE"].includes(row.cycleStatus);
+  const open = row.billingId && !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE", "RENEGOTIATED"].includes(row.cycleStatus);
   const paid = row.billingId && ["PAID", "PAID_LATE", "PAID_OTHER_MONTH"].includes(row.cycleStatus);
   return (
     <div className="flex gap-0.5 justify-end flex-wrap items-center">
@@ -338,7 +347,7 @@ export function RowActions({
           }
         />
       )}
-      {row.cycleStatus !== "REMOVED" && (
+      {row.cycleStatus !== "REMOVED" && row.cycleStatus !== "RENEGOTIATED" && (
         <MessageDialog
           input={row.msg}
           phone={row.phone}
@@ -403,14 +412,14 @@ export function BulkBar({
     .filter(
       (r) =>
         r.billingId &&
-        !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE"].includes(r.cycleStatus)
+        !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE", "RENEGOTIATED"].includes(r.cycleStatus)
     )
     .map((r) => r.billingId!);
   const count = rows.length;
 
   function removeFromMonth() {
     const reason = prompt(
-      `Remover ${count} cliente(s) selecionado(s) da lista deste mês?\n\nEles continuam na Gestão de Carteira e podem ser recolocados em "Removidos do mês". Motivo (opcional):`
+      `Remover ${count} cliente(s) selecionado(s) do mês?\n\nNão apaga: fica em Removidos do mês e pode ser restaurado. Eles continuam na Gestão de Carteira. Motivo (opcional):`
     );
     if (reason === null) return;
     start(async () => {
@@ -456,8 +465,9 @@ export function BulkBar({
               className="text-destructive"
               disabled={pending}
               onClick={removeFromMonth}
+              title="Não apaga: fica em Removidos do mês e pode ser restaurado."
             >
-              Remover da lista
+              Remover do mês
             </Button>
             <Button size="sm" variant="ghost" onClick={onClear}>
               Cancelar

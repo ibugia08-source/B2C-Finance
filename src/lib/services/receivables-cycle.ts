@@ -268,7 +268,8 @@ export type CycleStatus =
   | "OVERDUE" // Vencido (passou do vencimento e não pagou — automático)
   | "DELINQUENT" // Inadimplente (marcação manual na lista)
   | "PARTIAL" // Parcialmente pago (interno)
-  | "REMOVED"; // Removido do mês (cancelada)
+  | "REMOVED" // Removido do mês (cancelada)
+  | "RENEGOTIATED"; // Renegociada: saldo migrou para um acordo (fora de A receber/Atrasado)
 
 export const CYCLE_STATUS_LABEL: Record<CycleStatus, string> = {
   UPCOMING: "A vencer",
@@ -279,6 +280,7 @@ export const CYCLE_STATUS_LABEL: Record<CycleStatus, string> = {
   DELINQUENT: "Inadimplente",
   PARTIAL: "Parcial",
   REMOVED: "Removido do mês",
+  RENEGOTIATED: "Renegociada",
 };
 
 export type CycleRow = {
@@ -305,6 +307,10 @@ export function cycleStatusOf(
   const due = chaveDiaCivil(b.dueDate);
   const msDay = 86_400_000;
   if (b.status === "CANCELED") return { status: "REMOVED", daysLate: 0 };
+  // Renegociada é estado PRÓPRIO: a dívida mudou para as parcelas do acordo.
+  // Tratá-la como vencida/a vencer cobrava o mesmo saldo duas vezes e inflava
+  // "A receber", "Atrasado" e "Vencidos" (plano de reestruturação §1.1).
+  if (b.status === "RENEGOTIATED") return { status: "RENEGOTIATED", daysLate: 0 };
   if (b.status === "PAID") {
     const paid = b.paidAt ? chaveDiaCivil(b.paidAt) : null;
     const daysLate =

@@ -21,7 +21,7 @@ export function ExpenseFilters() {
   // aqui ficam só os filtros de conteúdo.
   return (
     <div className="flex flex-col sm:flex-row sm:items-end gap-3 flex-wrap">
-      <div className="w-full sm:w-40">
+      <div className="w-full sm:w-56">
         <Label className="text-xs">Status</Label>
         <Select
           value={sp.get("status") ?? ""}
@@ -29,7 +29,8 @@ export function ExpenseFilters() {
         >
           <option value="">Todos</option>
           <option value="pendente">Pendente</option>
-          <option value="vencida">Vencida</option>
+          <option value="vencida">Vencida (deste mês)</option>
+          <option value="todas_vencidas">Todas as vencidas (qualquer mês)</option>
           <option value="pago">Paga</option>
           <option value="cancelado">Cancelada</option>
         </Select>

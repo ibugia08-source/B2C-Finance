@@ -11,6 +11,7 @@ import { ClientStatusCell } from "../status-change-dialog";
 import { clientStatusPill } from "../_meta";
 import { LifecycleActions } from "./lifecycle-actions";
 import { ClientDialog } from "../client-dialog";
+import { CoherencePanel, type CoherenceAlert } from "../coherence-badge";
 import { UpsellDialog } from "@/app/upsell/upsell-dialog";
 import {
   AttachDocumentDialog,
@@ -39,6 +40,8 @@ export interface ClientHeaderProps {
   /** Hoje (Bahia) e a próxima alteração programada — o seletor antigo de
    * status trocava o status "para sempre"; agora a troca tem vigência. */
   statusInfo: { today: string; scheduled: { status: string; from: string } | null };
+  /** Incoerências status × cobrança (services/coherence-alerts). */
+  coherence?: CoherenceAlert[];
   /** Opções do quick-add de upsell (null = viewer sem upsell.criar). */
   upsell?: {
     services: { id: string; name: string }[];
@@ -53,7 +56,7 @@ const RISK_BADGE: Record<ClientRiskProfile["riskLevel"], any> = {
   sem_historico: "secondary",
 };
 
-export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo }: ClientHeaderProps) {
+export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo, coherence }: ClientHeaderProps) {
   const onTimePct =
     risk.onTimeRate != null ? Math.round(risk.onTimeRate * 100) : null;
   return (
@@ -97,6 +100,8 @@ export function ClientHeader({ client, summary, monthly, risk, upsell, statusInf
           </div>
         }
       />
+
+      <CoherencePanel alerts={coherence} />
 
       {/* Atalhos rápidos */}
       <div className="flex flex-wrap items-center gap-2 mb-5 print:hidden">

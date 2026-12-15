@@ -54,6 +54,7 @@ export const API_READ_ACTIONS: Record<string, string> = {
   "receivables.delinquency": "Consultou a inadimplência",
   "expenses.list": "Consultou despesas",
   "expenses.get": "Consultou despesa",
+  "expenses.overdue": "Consultou despesas vencidas",
   "cash.summary": "Consultou o caixa",
   "upsells.list": "Consultou upsells",
   "upsells.get": "Consultou upsell",

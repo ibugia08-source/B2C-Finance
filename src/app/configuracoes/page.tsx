@@ -10,6 +10,8 @@ import { requirePagePermission } from "@/lib/auth/viewer";
 import { SetupCard } from "./setup-card";
 import { DangerCard } from "./danger-card";
 import { estadoDoSetup } from "@/lib/services/setup";
+import { FLAG_LIMPAR_SISTEMA, isFeatureEnabled } from "@/lib/feature-flags";
+import { ehProducao, limpezaDisponivel } from "@/lib/limpar-sistema-guarda";
 
 export default async function ConfiguracoesPage() {
   const viewer = await requirePagePermission("configuracoes.visualizar");
@@ -48,6 +50,12 @@ export default async function ConfiguracoesPage() {
   const isAdmin = viewer.role === "ADMIN";
 
   const setup = await estadoDoSetup();
+  // "Limpar o sistema": produção recusa sempre; fora dela, só com a flag.
+  const producao = ehProducao();
+  const limpeza = limpezaDisponivel({
+    producao,
+    flagLigada: isAdmin && !producao ? await isFeatureEnabled(FLAG_LIMPAR_SISTEMA) : false,
+  });
   const despesa = rows.filter((c) => c.kind === "despesa").length;
   const receita = rows.filter((c) => c.kind === "receita").length;
   const mista = rows.filter((c) => c.kind === "mista").length;
@@ -90,8 +98,15 @@ export default async function ConfiguracoesPage() {
         <NichesList niches={nicheRows} semNicho={semNicho} isAdmin={isAdmin} />
       </section>
 
-      {/* Zona de risco: limpar o sistema — só o ADMIN vê. */}
-      {viewer.role === "ADMIN" && <DangerCard />}
+      {/* Zona de risco: limpar o sistema — só o ADMIN vê, e só fora de
+          produção com a flag acao.limpar_sistema ligada (plano 4.6). */}
+      {isAdmin && limpeza.ok && <DangerCard />}
+      {isAdmin && !limpeza.ok && (
+        <p className="mt-6 text-caption text-muted-foreground">
+          Limpar o sistema: desativado
+          {limpeza.motivo === "PRODUCAO" ? " (bloqueado em produção)." : "."}
+        </p>
+      )}
     </div>
   );
 }

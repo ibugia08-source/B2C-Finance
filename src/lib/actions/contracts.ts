@@ -8,6 +8,9 @@ import {
   generateBillingsForContract,
   generateBillingsForAllActive,
 } from "@/lib/services/contract-metrics";
+import {
+  executarGeracaoDeCobrancas, simularGeracaoDeCobrancas, type PreviaGeracao,
+} from "@/lib/services/billing-generation";
 import type { ActionResult } from "./clients";
 import {
   cancelarContrato, encerrarContrato, salvarContrato, type ContractInput,
@@ -132,13 +135,62 @@ export async function generateContractBillings(id: string): Promise<ActionResult
   }
 }
 
-/** Gera as cobranças do mês para todos os contratos vigentes. */
+/**
+ * Gera as cobranças do mês para os contratos vigentes (compatibilidade: sem
+ * prévia). Usa a mesma seleção da prévia — status do cliente na competência,
+ * modalidade × contrato — e não cria meses passados.
+ */
 export async function generateAllBillings(): Promise<ActionResult & { created?: number }> {
   await requirePermission("recebimentos.gerar_cobranca");
   try {
     const r = await generateBillingsForAllActive();
     revalidateContracts();
     return { ok: true, created: r.created };
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? "Falha ao gerar cobranças." };
+  }
+}
+
+/**
+ * PRÉVIA de "Gerar cobranças do mês": quem vai receber, meses anteriores sem
+ * cobrança (só se marcados) e quem fica de fora, com o motivo. Não grava.
+ */
+export async function previewMonthlyBillings(
+  clientIds?: string[]
+): Promise<{ ok: true; preview: PreviaGeracao } | { ok: false; error: string }> {
+  await requirePermission("recebimentos.gerar_cobranca");
+  try {
+    const preview = await simularGeracaoDeCobrancas({
+      clientIds: clientIds && clientIds.length ? clientIds : undefined,
+    });
+    return { ok: true, preview };
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? "Falha ao montar a prévia." };
+  }
+}
+
+/**
+ * EXECUÇÃO confirmada: recalcula a mesma lista da prévia e cria só o que foi
+ * marcado (clientes da competência atual + meses passados escolhidos).
+ */
+export async function runMonthlyBillings(input: {
+  escopo?: string[];
+  clientIds: string[];
+  mesesPassados: string[];
+}): Promise<
+  | { ok: true; created: number; total: number; correlationId: string }
+  | { ok: false; error: string }
+> {
+  const viewer = await requirePermission("recebimentos.gerar_cobranca");
+  try {
+    const r = await executarGeracaoDeCobrancas({
+      escopo: input.escopo && input.escopo.length ? input.escopo : undefined,
+      clientIds: input.clientIds,
+      mesesPassados: input.mesesPassados,
+      ator: { id: viewer.id ?? null, email: viewer.email ?? null },
+    });
+    revalidateContracts();
+    return { ok: true, created: r.criadas, total: r.total, correlationId: r.correlationId };
   } catch (e: any) {
     return { ok: false, error: e?.message ?? "Falha ao gerar cobranças." };
   }

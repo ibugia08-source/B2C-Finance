@@ -239,9 +239,15 @@ const SCHEMAS: Record<string, Obj> = {
     status: str("Status com `vencida` derivada.", { enum: ["pendente", "pago", "cancelado", "devendo", "reembolsado", "vencida"] }),
     rawStatus: str("Status gravado."),
     category: nuloRef("Ref"), type: nulo(str("FIXED, VARIABLE, PAYROLL, TAX, TOOL, ADS, LOAN, CARD, OTHER.")),
-    recurrence: nulo(str()), recurring: bool(), paymentMethod: str(),
+    recurrence: nulo(str()), recurring: bool(),
+    paymentMethod: str("Forma de pagamento (`origin`): cartao, pix, debito, boleto ou dinheiro."),
     client: nuloRef("Ref"), account: nuloRef("Ref"),
     createdAt: str(undefined, { format: "date-time" }),
+    paidAt: nulo(data("Data do pagamento (12/2026). null = não paga ou paga antes do campo existir.")),
+    paidAmount: dinheiro("Total já pago (parcial acumulado; paga sem registro = valor cheio)."),
+    openAmount: dinheiro("Saldo em aberto (valor − pago). 0 para paga/cancelada."),
+    partiallyPaid: bool("Em aberto com pagamento parcial."),
+    supplier: nulo(str("Fornecedor (texto livre).")),
   }),
   Upsell: obj({
     id: str(), title: nulo(str()), client: ref("Ref"), value: dinheiro("Valor potencial."),
@@ -263,7 +269,7 @@ const SCHEMAS: Record<string, Obj> = {
       type: "object",
       additionalProperties: ref("Metric"),
       description:
-        "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha.",
+        "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha. Fonte única de recebimentos (adicionadas em dez/2026): esperado_competencia, recebido_referente_mes, recebido_no_mes, recuperacao, adiantamentos, outros_recebimentos, recebido_caixa. faturamento_esperado e recebido_competencia são legadas e mantêm o valor de sempre (ver docs/API.md).",
     },
   }),
   CashSummary: obj({
@@ -273,8 +279,23 @@ const SCHEMAS: Record<string, Obj> = {
     projection: obj({
       horizonDays: int(), startingBalance: dinheiro(), receivable: dinheiro(),
       overdueReceivableNotIncluded: dinheiro("A receber vencido — informado, fora da projeção."),
-      payable: dinheiro(), financedLiabilities: dinheiro(), projectedBalance: dinheiro(),
+      payable: dinheiro("Tudo o que sai no horizonte: despesas vencidas (qualquer mês) e da janela, faturas e folha aprovada."),
+      financedLiabilities: dinheiro(), projectedBalance: dinheiro(),
+      overdueExpensesPreviousMonths: dinheiro("Despesas vencidas de meses anteriores, não pagas (saldo). Linha própria (12/2026)."),
+      overdueExpensesCurrentMonth: dinheiro("Despesas vencidas neste mês, antes de hoje (saldo)."),
+      expensesInWindow: dinheiro("Despesas que vencem de hoje até o fim do horizonte (saldo)."),
+      cardInvoices: dinheiro("Faturas de cartão no horizonte (total − pago)."),
+      approvedPayroll: dinheiro("Folha aprovada cujo pagamento (dia 5 do mês seguinte, estimado) cai no horizonte."),
     }),
+    commitmentLabel: str("Rótulo do compromisso: \"Contas vencidas + vencendo em N dias\" (12/2026)."),
+    overdueExpenses: obj(
+      {
+        count: int(), amount: dinheiro("Mesmo total de GET /expenses/overdue."),
+        previousMonths: obj({ count: int(), amount: dinheiro() }),
+      },
+      undefined,
+      { description: "Parte vencida do compromisso (12/2026)." }
+    ),
     month: obj({
       competence: str(), inflows: dinheiro(), outflows: dinheiro(), realizedBalance: dinheiro(), expectedBalance: dinheiro(),
       projection30: dinheiro(), projection60: dinheiro(), projection90: dinheiro(),
@@ -895,7 +916,7 @@ const PATHS: Record<string, Obj> = {
   }),
   "/expenses": op({
     id: "listExpenses", tag: "Despesas", summary: "Despesas", scope: "expenses.read",
-    description: "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje.",
+    description: "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje, NO PERÍODO — para todas as vencidas de qualquer mês, use `GET /expenses/overdue`. Sem `status`, as canceladas ficam de fora (peça `status=cancelado`).",
     params: [
       q("status", str(undefined, { enum: [...EXPENSE_STATUSES] }), "Status."),
       q("dateFrom", data(), "Lançamento a partir de (junto com dateTo)."),
@@ -904,6 +925,23 @@ const PATHS: Record<string, Obj> = {
       ...PAG,
     ],
     ok: sucesso(arr(ref("Expense")), { lista: true, metaExtra: obj({ window: { type: "object" }, totalAmount: dinheiro() }, ["totalAmount"]) }),
+  }),
+  "/expenses/overdue": op({
+    id: "listOverdueExpenses", tag: "Despesas", summary: "Todas as despesas vencidas (qualquer mês)", scope: "expenses.read",
+    description:
+      "Despesas em aberto (pendente/devendo) com vencimento antes de hoje (dia civil, America/Bahia), de QUALQUER mês — sem o limite de mês de `GET /expenses`. Fora: paga, cancelada e compra de cartão já numa fatura (é paga pela fatura). Valor = saldo (parcial descontado). Mesma função da visão \"Todas as vencidas\" de Contas a Pagar e da linha de vencidas do Caixa: `meta.totals.openAmount` = `overdueExpenses.amount` de `/cash/summary`. Ordem: vencimento mais antigo primeiro.",
+    params: [...PAG],
+    ok: sucesso(arr({ allOf: [ref("Expense"), obj({ previousMonth: bool("Venceu antes do mês corrente.") })] }), {
+      lista: true,
+      metaExtra: obj({
+        asOf: data(),
+        totals: obj({
+          count: int(), openAmount: dinheiro(),
+          previousMonths: obj({ count: int(), openAmount: dinheiro() }),
+          currentMonth: obj({ count: int(), openAmount: dinheiro() }),
+        }),
+      }),
+    }),
   }),
   "/expenses/{id}": op({
     id: "getExpense", tag: "Despesas", summary: "Despesa", scope: "expenses.read", notFound: true,
@@ -1029,10 +1067,26 @@ Object.assign(
 );
 PATHS["/expenses/{id}/pay"] = writeOp({
   method: "post", id: "payExpense", tag: "Despesas", summary: "Marcar despesa como paga", scope: "expenses.pay",
-  description: "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`).",
+  description:
+    "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`) = paga o saldo inteiro, hoje, mantendo a forma já gravada (como sempre). Campos OPCIONAIS (12/2026): `paidAt` (data do pagamento, não futura), `paidAmount` (menor que o saldo = parcial: a despesa continua pendente, `fullyPaid: false`, e `expense.openAmount` mostra o que falta; pagamentos parciais se somam) e `method` (forma de pagamento). Valor acima do saldo → 422.",
   params: ID, okStatus: "200",
-  body: { schema: { type: "object", additionalProperties: false }, example: {} },
-  ok: sucesso(obj({ alreadyPaid: bool(), expense: ref("ExpenseDetail") })),
+  body: {
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        paidAt: data("Data do pagamento. Padrão: hoje (America/Bahia). Não pode ser futura."),
+        paidAmount: dinheiro("Valor pago agora. Padrão: o saldo inteiro. Menor = parcial."),
+        method: str("Forma de pagamento. Sem ela, mantém a já gravada.", { enum: ["cartao", "pix", "debito", "boleto", "dinheiro"] }),
+      },
+    },
+    example: {},
+  },
+  ok: sucesso(obj({
+    alreadyPaid: bool(),
+    fullyPaid: bool("false = pagamento parcial; a despesa segue pendente (12/2026)."),
+    expense: ref("ExpenseDetail"),
+  })),
 });
 Object.assign(
   PATHS["/upsells"],

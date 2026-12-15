@@ -127,23 +127,84 @@ export const METRIC_REGISTRY: MetricSpec[] = [
   {
     key: "faturamento_esperado",
     name: "Faturamento esperado",
-    description: "Quanto a Gestão do Mês espera receber. É operação/projeção — NÃO é DRE.",
+    description:
+      "LEGADO (contrato da API): o motor devolve aqui o MESMO valor de faturamento_total (MRR + TCV + avulsas + Receita Extra manual). A soma das cobranças da competência está em esperado_competencia.",
     formulaDescription:
-      "Soma das cobranças de liquidação da competência mais as previstas elegíveis.",
+      "Valor de faturamento_total da competência. Mantido com este valor para não mudar o número de integrações já ligadas (plano de reestruturação §4.1).",
     grain: "COMPETENCE", dateBasis: "COMPETENCE",
-    sourceEntities: ["Billing"],
+    sourceEntities: ["Billing", "ExtraRevenue", "CommercialTerm"],
     filters: "não cancelada",
     rounding: MOEDA, spec: "01 §7.1",
   },
   {
     key: "recebido_competencia",
     name: "Recebido da competência",
-    description: "Dinheiro aplicado às cobranças daquela competência.",
+    description:
+      "LEGADO (contrato da API e do relatório do bot): o motor devolve aqui o recebido do mês em caixa + receita extra (= recebido_caixa). O recebido por competência está em recebido_referente_mes. Qual dos dois é o oficial depende de decisão do dono (plano §11).",
     formulaDescription:
-      "Soma do caixa aplicado a cobranças cuja competência é a analisada, conforme o corte.",
+      "Valor de recebido_caixa: aplicado a cobranças com pagamento no mês + Receita Extra manual + entradas avulsas.",
     grain: "COMPETENCE", dateBasis: "COMPETENCE",
     sourceEntities: ["Payment", "PaymentApplication", "Billing"],
     rounding: MOEDA, spec: "01 §7.1",
+  },
+  // ===== Fonte única de recebimentos (plano de reestruturação §4.1) =====
+  // src/lib/metrics/recebimentos-mes.ts. Ponte exibida nas telas:
+  // recebido_no_mes = referente pago no mês + recuperacao + adiantamentos;
+  // recebido_caixa = recebido_no_mes + outros_recebimentos.
+  {
+    key: "esperado_competencia",
+    name: "Esperado da competência",
+    description:
+      "Soma das cobranças da competência que reconhecem receita. É o 'Faturamento esperado' da Gestão do Mês.",
+    formulaDescription:
+      "Σ valor das cobranças da competência com recognitionMode REVENUE, sem canceladas e sem renegociadas. Não inclui parcelas de acordo nem receita extra.",
+    grain: "COMPETENCE", dateBasis: "COMPETENCE",
+    sourceEntities: ["Billing"],
+    filters: "recognitionMode REVENUE; status ≠ CANCELED e ≠ RENEGOTIATED",
+    rounding: MOEDA, spec: "01 §7.1; plano 2026-12 §4.1",
+  },
+  {
+    key: "recebido_referente_mes",
+    name: "Recebido referente ao mês",
+    description:
+      "Dinheiro aplicado às cobranças da competência, em qualquer data de pagamento. Inclui parciais; não inclui receita extra.",
+    formulaDescription:
+      "Σ PaymentApplication das cobranças da competência (recognitionMode REVENUE), com pagamento confirmado.",
+    grain: "COMPETENCE", dateBasis: "COMPETENCE",
+    sourceEntities: ["Payment", "PaymentApplication", "Billing"],
+    rounding: MOEDA, spec: "01 §7.1; plano 2026-12 §4.1",
+  },
+  {
+    key: "recebido_no_mes",
+    name: "Recebido no mês (cobranças)",
+    description:
+      "Dinheiro de cobranças que entrou no mês, de qualquer competência. Inclui parciais; não inclui receita extra.",
+    formulaDescription:
+      "Σ PaymentApplication com pagamento confirmado dentro do mês = referente pago no mês + recuperação + adiantamentos.",
+    grain: "PERIOD", dateBasis: "CASH",
+    sourceEntities: ["Payment", "PaymentApplication", "Billing"],
+    rounding: MOEDA, spec: "01 §7.1; plano 2026-12 §4.1",
+  },
+  {
+    key: "adiantamentos",
+    name: "Adiantamentos",
+    description: "Caixa do período que quitou cobrança de competência POSTERIOR.",
+    formulaDescription:
+      "Σ aplicado no período a cobranças de competências futuras (⊂ recebido no mês).",
+    grain: "PERIOD", dateBasis: "CASH",
+    sourceEntities: ["Payment", "PaymentApplication", "Billing"],
+    rounding: MOEDA, spec: "01 §7.1; plano 2026-12 §4.1",
+  },
+  {
+    key: "outros_recebimentos",
+    name: "Outros recebimentos",
+    description:
+      "Receita Extra manual + entradas avulsas. Sempre em linha separada do recebido de cobranças.",
+    formulaDescription:
+      "Σ ExtraRevenue MANUAL da competência (legado sem competência pelo recebimento) + Σ Income recebida sem cobrança no mês.",
+    grain: "PERIOD", dateBasis: "CASH",
+    sourceEntities: ["ExtraRevenue", "Income"],
+    rounding: MOEDA, spec: "01 §7.1, §3.6; plano 2026-12 §4.1",
   },
   {
     key: "recuperacao",
@@ -151,9 +212,9 @@ export const METRIC_REGISTRY: MetricSpec[] = [
     description:
       "Caixa do período que quitou cobrança de competência ANTERIOR — inadimplência regularizada.",
     formulaDescription:
-      "Soma do caixa do período aplicado a cobranças de competências anteriores.",
+      "Soma do caixa do período aplicado a cobranças de competências anteriores e a parcelas de acordo. Não inclui pagamento a maior (vira crédito).",
     grain: "PERIOD", dateBasis: "CASH",
-    sourceEntities: ["Payment", "Billing"],
+    sourceEntities: ["Payment", "PaymentApplication", "Billing"],
     filters: "mês do pagamento posterior à competência da cobrança",
     rounding: MOEDA, spec: "01 §7.1, §3.3",
   },
@@ -162,9 +223,9 @@ export const METRIC_REGISTRY: MetricSpec[] = [
     name: "Recebido em caixa no período",
     description: "Dinheiro que efetivamente entrou no período, venha de onde vier.",
     formulaDescription:
-      "Entradas de clientes + recuperação + adiantamentos + extras − reembolsos, chargebacks e estornos.",
+      "Recebido no mês (cobranças: referente pago no mês + recuperação + adiantamentos) + outros recebimentos (Receita Extra manual + avulsas). Pagamento estornado não é confirmado e não entra.",
     grain: "PERIOD", dateBasis: "CASH",
-    sourceEntities: ["Payment", "Income"],
+    sourceEntities: ["Payment", "PaymentApplication", "Income", "ExtraRevenue"],
     rounding: MOEDA, spec: "01 §7.1",
   },
   {
@@ -443,8 +504,9 @@ export const METRIC_REGISTRY: MetricSpec[] = [
   {
     key: "percentual_folha",
     name: "% Folha",
-    description: "Peso da folha sobre a base configurada.",
-    formulaDescription: "Folha elegível ÷ base configurada (padrão: faturamento total).",
+    description: "Peso da folha sobre o faturamento da competência.",
+    formulaDescription:
+      "Folha APROVADA ou PAGA da competência, líquida (desconto negativo; rascunho não entra) ÷ faturamento total da competência. Faturamento zero: não calculável.",
     grain: "COMPETENCE", dateBasis: "COMPETENCE",
     sourceEntities: ["Payroll", "Billing"],
     rounding: PCT, nullPolicy: DIV0, spec: "01 §7.4",

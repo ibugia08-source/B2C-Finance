@@ -261,18 +261,15 @@ export async function generateBillingsForContract(
   return { created: rows.length, skipped: has.size };
 }
 
-/** Gera as cobranças do mês corrente para TODOS os contratos vigentes. */
+/**
+ * Gera as cobranças do mês corrente para os contratos vigentes — pela MESMA
+ * seleção da prévia de "Gerar cobranças do mês" (services/billing-generation):
+ * status do cliente na competência pela linha do tempo, modalidade × tipo do
+ * contrato, entrada do cliente. Meses PASSADOS ausentes não são criados aqui
+ * (só pela prévia, marcados um a um). `skipped` = contratos/itens ignorados.
+ */
 export async function generateBillingsForAllActive(): Promise<GenerateResult> {
-  const contracts = await prisma.contract.findMany({
-    where: { status: { in: LIVE_STATUSES as any } },
-    select: { id: true },
-  });
-  let created = 0;
-  let skipped = 0;
-  for (const c of contracts) {
-    const r = await generateBillingsForContract(c.id);
-    created += r.created;
-    skipped += r.skipped;
-  }
-  return { created, skipped };
+  const { executarGeracaoDeCobrancas } = await import("@/lib/services/billing-generation");
+  const r = await executarGeracaoDeCobrancas();
+  return { created: r.criadas, skipped: r.ignorados.length };
 }

@@ -24,6 +24,9 @@ import { HandCoins } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { requirePagePermission, can } from "@/lib/auth/viewer";
 import { getReceiptsSummary } from "@/lib/services/revenue-metrics";
+import { getRecebimentosMes, totaisDaGestaoDoMes } from "@/lib/metrics/recebimentos-mes";
+import { percentualFolhaDoPeriodo } from "@/lib/metrics/engine";
+import { periodOfMonth } from "@/lib/period";
 import { getExpenseSummary } from "@/lib/services/expense-metrics";
 import { getPayrollSummary } from "@/lib/services/finance-metrics";
 import { BillingDialog } from "./billing-dialog";
@@ -354,7 +357,10 @@ async function RecebimentosPageInner({
   );
 
   // ===== Painel do mês (5 métricas, sobre as cobranças do ciclo) =====
-  const chargeRows = baseRows.filter((r) => r.billingId && r.cycleStatus !== "REMOVED");
+  // Renegociada fica fora: o saldo dela está nas parcelas do acordo.
+  const chargeRows = baseRows.filter(
+    (r) => r.billingId && r.cycleStatus !== "REMOVED" && r.cycleStatus !== "RENEGOTIATED"
+  );
   const paidOf = (r: Row) => r.amountDue - r.openAmount;
   // A receber = o que ainda não foi pago no mês (a vencer + vencido).
   const kRecebido = chargeRows.reduce((s, r) => s + paidOf(r), 0);
@@ -484,6 +490,13 @@ async function RecebimentosPageInner({
 
   // ===== FASE B — resumo do mês (fontes oficiais, uma por vez) =====
   const receipts = await getReceiptsSummary(monthStart, monthEnd);
+  // FONTE ÚNICA de recebimentos (§4.1 do plano de reestruturação): os totais
+  // da seção Recebimentos e o "Faturamento esperado" saem daqui — a mesma
+  // função do motor (Dashboard), do relatório e da API.
+  const recebimentosMes = await getRecebimentosMes(
+    { year: mes.year, month: mes.month },
+    searchParams.cliente ? { clientId: searchParams.cliente } : {}
+  );
   const expenseSummary = gates.contas ? await getExpenseSummary(monthStart) : null;
   const payrollSummary = gates.folha
     ? await getPayrollSummary(mes.month, mes.year)
@@ -710,24 +723,12 @@ async function RecebimentosPageInner({
   ]
     .sort((a, b) => a._sort - b._sort)
     .map(({ _sort, ...r }) => r);
-  const recebimentosTotals = {
-    // PAID_OTHER_MONTH fica FORA do recebido: pela regra de fechamento, o
-    // valor conta como recuperação no mês do pagamento, não na competência
-    // original (a linha continua visível com o rótulo "Recebido em outro mês").
-    recebido:
-      billingRecebimentos
-        .filter((r) => r.status !== "PAID_OTHER_MONTH")
-        .reduce((s, r) => s + r.paidAmount, 0) +
-      avulsaRecebimentos
-        .filter((r) => r.status === "RECEIVED")
-        .reduce((s, r) => s + r.amount, 0),
-    aReceber: billingRows
-      .filter((r) => r.cycleStatus !== "REMOVED")
-      .reduce((s, r) => s + r.openAmount, 0),
-    atrasado: billingRows
-      .filter((r) => OWING.includes(r.cycleStatus))
-      .reduce((s, r) => s + r.openAmount, 0),
-  };
+  // Totais da FONTE ÚNICA (recebimentos-mes.ts). Antes eram somados aqui a
+  // partir das linhas e descartavam as PAID_OTHER_MONTH inteiras — a parte
+  // paga dentro do mês de uma cobrança quitada depois sumia, e a recuperação
+  // vinha do Income (valor cheio, com o excedente de pagamento a maior). A
+  // linha PAID_OTHER_MONTH continua visível; os totais mostram a ponte.
+  const recebimentosTotals = totaisDaGestaoDoMes(recebimentosMes);
 
   // Quadro próprio das RECEITAS EXTRAS (fim da tela): as mesmas linhas que
   // entram na lista unificada acima, agora com o exercício visível e a
@@ -808,11 +809,13 @@ async function RecebimentosPageInner({
   const folhaTotal = payrollSummary?.runId
     ? payrollSummary.total
     : folhaRows.reduce((s, r) => s + r.total, 0);
-  const folhaPct = payrollSummary?.runId
-    ? payrollSummary.folhaSobreReceita
-    : receipts.totalRevenue > 0
-      ? folhaTotal / receipts.totalRevenue
-      : 0;
+  // % da folha: a definição ÚNICA do motor (folha APPROVED/PAID líquida ÷
+  // faturamento da competência; rascunho fora; faturamento zero → null).
+  // Antes usava a receita em caixa (folhaSobreReceita) — um terceiro
+  // denominador, diferente do Dashboard e do Histórico Anual.
+  const folhaPct = gates.folha
+    ? (await percentualFolhaDoPeriodo(periodOfMonth(mes.year, mes.month))).value
+    : null;
 
   const sectionNavItems = [
     { href: "#clientes", label: "Clientes do mês", count: tableRows.length },
@@ -917,17 +920,18 @@ async function RecebimentosPageInner({
         <MetricCard
           title="Faturamento esperado"
           value={formatBRL(receipts.expectedTotal)}
-          metrica="faturamento_esperado"
+          metrica="esperado_competencia"
           hint="tudo que foi cobrado na competência"
-          help="Soma de TODA cobrança com competência neste mês que não foi cancelada — mensalidade (MRR), parcela de contrato (TCV), implantação (setup), avulsa e upsell entram todas. Pagas e em aberto contam igual: é o que se esperava faturar, não o que entrou."
+          help="Soma de toda cobrança com competência neste mês que não foi cancelada nem renegociada — mensalidade (MRR), parcela de contrato (TCV), implantação (setup), avulsa e upsell. Pagas e em aberto contam igual: é o que se esperava faturar, não o que entrou. Parcelas de acordo e receita extra não entram."
         />
         <MetricCard
           title="Recebido no mês"
           value={formatBRL(receipts.totalRevenue)}
           basis="caixa"
           tone="pos"
-          hint="mensalidades + entradas"
-          help="Dinheiro efetivamente registrado como recebido dentro deste mês, incluindo entradas avulsas."
+          metrica="recebido_caixa"
+          hint="cobranças + outros recebimentos"
+          help="Dinheiro que entrou dentro deste mês: cobranças pagas no mês (inclui parciais, recuperações e adiantamentos) + outros recebimentos (receita extra manual e entradas avulsas). A ponte completa está no fim da seção Recebimentos do Mês."
         />
         <MetricCard
           title="% Realização"

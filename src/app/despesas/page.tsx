@@ -31,6 +31,8 @@ import { ExpenseActions } from "./row-actions";
 import { ExpenseFilters } from "./filters";
 import { Repeat2 } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth/viewer";
+import { hojeCivil, mesCivilAtual } from "@/lib/civil-date";
+import { despesasVencidas, saldoDaDespesa } from "@/lib/services/despesas-vencidas";
 
 type Search = {
   aba?: string; // despesas | cartoes | resumo
@@ -48,12 +50,36 @@ function parseMonthRef(mes?: string): Date {
   return new Date();
 }
 
-// "Vencida" é derivada: pendente/devendo com vencimento no passado.
+// "Vencida" é derivada: pendente/devendo com vencimento antes de hoje (dia civil).
 function statusInfo(status: string, dueDate: Date | null): { label: string; variant: any } {
   if (status === "pago") return { label: "Paga", variant: "success" };
   if (status === "cancelado") return { label: "Cancelada", variant: "outline" };
-  if (dueDate && dueDate < new Date()) return { label: "Vencida", variant: "destructive" };
+  if (dueDate && dueDate < hojeCivil()) return { label: "Vencida", variant: "destructive" };
   return { label: "Pendente", variant: "warning" };
+}
+
+function mesmoMesQueHoje(ref: Date): boolean {
+  const h = mesCivilAtual();
+  return ref.getFullYear() === h.year && ref.getMonth() + 1 === h.month;
+}
+
+const FORMA_LABEL: Record<string, string> = {
+  cartao: "Cartão", pix: "Pix", debito: "Débito", boleto: "Boleto", dinheiro: "Dinheiro",
+};
+
+/** Valor da linha: o valor, e o saldo quando há pagamento parcial. */
+function ValorDaDespesa({ e }: { e: { amount: unknown; paidAmount: unknown; status: string } }) {
+  const parcial = e.status !== "pago" && e.status !== "cancelado" && n(e.paidAmount ?? 0) > 0;
+  return (
+    <>
+      -{formatBRL(n(e.amount))}
+      {parcial && (
+        <span className="block text-xs font-normal text-muted-foreground">
+          pago {formatBRL(n(e.paidAmount))} · falta {formatBRL(saldoDaDespesa(e))}
+        </span>
+      )}
+    </>
+  );
 }
 
 // A aba "Cartões e Contas" SAIU em 02/09 por decisão da direção: cadastrar
@@ -146,8 +172,10 @@ async function ExpensesTab({
   refDate: Date;
 }) {
   const { start, end } = monthRange(refDate);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // "Hoje" civil (Bahia), o mesmo do Caixa e da API.
+  const today = hojeCivil();
+  // "Todas as vencidas": sem limite de mês, pela MESMA função do Caixa.
+  const todasVencidas = searchParams.status === "todas_vencidas";
 
   const where: any = {
     type: "despesa",
@@ -162,16 +190,22 @@ async function ExpensesTab({
   } else if (searchParams.status === "pendente") {
     where.status = { in: ["pendente", "devendo"] };
     where.OR = [{ dueDate: null }, { dueDate: { gte: today } }];
-  } else if (searchParams.status) {
+  } else if (searchParams.status && !todasVencidas) {
     where.status = searchParams.status;
+  } else {
+    // Sem filtro: cancelada fica de fora (antes, "excluir" apagava a linha;
+    // agora ela vira "cancelado" — e aparece no filtro "Cancelada").
+    where.status = { not: "cancelado" };
   }
 
-  const [expenses, cards, categories, monthAgg] = await Promise.all([
-    prisma.transaction.findMany({
-      where,
-      orderBy: [{ dueDate: "asc" }, { date: "desc" }],
-      take: 300,
-    }),
+  const [listaDoMes, cards, categories, monthAgg, vencidas] = await Promise.all([
+    todasVencidas
+      ? Promise.resolve([])
+      : prisma.transaction.findMany({
+          where,
+          orderBy: [{ dueDate: "asc" }, { date: "desc" }],
+          take: 300,
+        }),
     prisma.creditCard.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -184,17 +218,37 @@ async function ExpensesTab({
     }),
     prisma.transaction.findMany({
       where: { type: "despesa", status: { not: "cancelado" }, date: { gte: start, lt: end } },
-      select: { amount: true, status: true, dueDate: true },
+      select: { id: true, amount: true, paidAmount: true, status: true, dueDate: true },
     }),
+    despesasVencidas(),
   ]);
 
+  // Lista: do mês, ou TODAS as vencidas (mesma função do Caixa; tipo e
+  // recorrência ainda filtram a lista, mas o total do topo é o do Caixa).
+  const expenses = todasVencidas
+    ? vencidas.itens.filter(
+        (e) =>
+          (!searchParams.tipo || e.expenseType === searchParams.tipo) &&
+          (searchParams.recorrente !== "sim" || e.recurrenceGroupId) &&
+          (searchParams.recorrente !== "nao" || !e.recurrenceGroupId)
+      )
+    : listaDoMes;
+
   const totalMes = monthAgg.reduce((s, e) => s + n(e.amount), 0);
-  const totalPago = monthAgg.filter((e) => e.status === "pago").reduce((s, e) => s + n(e.amount), 0);
-  const vencidas = monthAgg.filter(
+  // Pago = o que saiu de fato (parcial conta pelo valor pago).
+  const totalPago = monthAgg.reduce(
+    (s, e) => s + (e.status === "pago" ? n(e.amount) : n(e.paidAmount ?? 0)),
+    0
+  );
+  const vencidasDoMes = monthAgg.filter(
     (e) => e.status !== "pago" && e.dueDate && e.dueDate < today
   );
-  const totalVencido = vencidas.reduce((s, e) => s + n(e.amount), 0);
+  const totalVencido = vencidasDoMes.reduce((s, e) => s + saldoDaDespesa(e), 0);
   const totalPendente = totalMes - totalPago - totalVencido;
+  // Vencidas de OUTROS meses (fora deste mês e da lista dele): o card avisa.
+  const idsDoMes = new Set(monthAgg.map((e) => e.id));
+  const vencidasDeOutrosMeses = vencidas.itens.filter((v) => !idsDoMes.has(v.id));
+  const totalOutrosMeses = vencidasDeOutrosMeses.reduce((s, v) => s + v.saldo, 0);
   const cardName = new Map(cards.map((c) => [c.id, c.name]));
 
   return (
@@ -205,17 +259,47 @@ async function ExpensesTab({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-        <StatCard title="Total do mês" value={formatBRL(totalMes)} intent="negative" />
-        <StatCard title="Pagas" value={formatBRL(totalPago)} intent="positive" />
-        <StatCard title="Pendentes" value={formatBRL(Math.max(0, totalPendente))} intent="warning" />
-        <StatCard
-          title="Vencidas"
-          value={formatBRL(totalVencido)}
-          intent={totalVencido > 0 ? "negative" : "default"}
-          hint={vencidas.length > 0 ? `${vencidas.length} despesa(s)` : undefined}
-        />
-      </div>
+      {todasVencidas ? (
+        <Card className="mb-3 border-destructive/40">
+          <CardContent className="p-4 text-sm">
+            <p className="font-medium">
+              Todas as vencidas, de qualquer mês: {vencidas.quantidade} despesa(s) ·{" "}
+              {formatBRL(vencidas.total)}
+            </p>
+            <p className="text-muted-foreground mt-1">
+              {vencidas.mesesAnteriores.quantidade} de meses anteriores (
+              {formatBRL(vencidas.mesesAnteriores.total)}) e {vencidas.doMes.quantidade} deste
+              mês ({formatBRL(vencidas.doMes.total)}). É o mesmo número da linha de vencidas do{" "}
+              <Link href="/caixa" className="underline underline-offset-2">Caixa</Link>. O valor
+              mostrado é o saldo (pagamento parcial já descontado).
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+            <StatCard title="Total do mês" value={formatBRL(totalMes)} intent="negative" />
+            <StatCard title="Pagas" value={formatBRL(totalPago)} intent="positive" />
+            <StatCard title="Pendentes" value={formatBRL(Math.max(0, totalPendente))} intent="warning" />
+            <StatCard
+              title="Vencidas"
+              value={formatBRL(totalVencido)}
+              intent={totalVencido > 0 ? "negative" : "default"}
+              hint={vencidasDoMes.length > 0 ? `${vencidasDoMes.length} despesa(s) deste mês` : undefined}
+            />
+          </div>
+          {vencidasDeOutrosMeses.length > 0 && (
+            <p className="mb-3 text-sm text-destructive">
+              <Link href="/despesas?status=todas_vencidas" className="underline underline-offset-2">
+                + {vencidasDeOutrosMeses.length} vencida(s){" "}
+                {mesmoMesQueHoje(refDate) ? "de meses anteriores" : "de outros meses"} (
+                {formatBRL(totalOutrosMeses)})
+              </Link>{" "}
+              — não aparecem na lista deste mês, mas continuam devidas.
+            </p>
+          )}
+        </>
+      )}
 
       <Card>
         <CardContent className="p-0">
@@ -262,6 +346,20 @@ async function ExpensesTab({
                               : ""}
                           </p>
                         )}
+                        {(e.supplier || e.origin || e.paidAt) && (
+                          <p className="text-xs text-muted-foreground">
+                            {[
+                              e.supplier,
+                              e.origin ? FORMA_LABEL[e.origin] ?? e.origin : null,
+                              e.paidAt ? `pago em ${formatDateBR(e.paidAt)}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        {!e.categoryId && e.status !== "cancelado" && (
+                          <p className="text-xs text-amber-600">sem categoria</p>
+                        )}
                       </TableCell>
                       <TableCell>
                         {e.expenseType ? EXPENSE_TYPE_LABEL[e.expenseType] ?? e.expenseType : "—"}
@@ -276,7 +374,7 @@ async function ExpensesTab({
                         <Badge variant={st.variant}>{st.label}</Badge>
                       </TableCell>
                       <TableCell className="text-right font-medium text-red-600 dark:text-red-400">
-                        -{formatBRL(e.amount)}
+                        <ValorDaDespesa e={e} />
                       </TableCell>
                       <TableCell className="text-right">
                         <ExpenseActions expense={e} cards={cards} categories={categories} />
@@ -306,8 +404,8 @@ async function ExpensesTab({
                         </span>
                       }
                       aside={
-                        <span className="font-semibold text-red-600 dark:text-red-400">
-                          -{formatBRL(e.amount)}
+                        <span className="font-semibold text-red-600 dark:text-red-400 text-right">
+                          <ValorDaDespesa e={e} />
                         </span>
                       }
                     />
@@ -318,6 +416,9 @@ async function ExpensesTab({
                       <Field label="Vencimento">
                         {e.dueDate ? formatDateBR(e.dueDate) : "—"}
                       </Field>
+                      {e.supplier && <Field label="Fornecedor">{e.supplier}</Field>}
+                      {e.origin && <Field label="Forma">{FORMA_LABEL[e.origin] ?? e.origin}</Field>}
+                      {e.paidAt && <Field label="Pago em">{formatDateBR(e.paidAt)}</Field>}
                       <Field label="Status">
                         <Badge variant={st.variant}>{st.label}</Badge>
                       </Field>

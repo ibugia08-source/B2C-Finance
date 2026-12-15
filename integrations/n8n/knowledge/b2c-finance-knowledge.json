@@ -1,6 +1,6 @@
 {
   "catalog": "b2c-finance-knowledge",
-  "version": "1.0.0+5c189ea26dc2",
+  "version": "1.0.0+c9fc52652737",
   "principle": "RAG = conhecimento e documentação. API = dados atuais e verdade operacional. Nenhum trecho desta base é fonte de saldo, MRR, clientes ativos, recebimentos, despesas, status atual ou inadimplência.",
   "collection": "b2c_finance_conhecimento",
   "embedding": {
@@ -33,9 +33,9 @@
       "path": "docs/REGRAS_MRR_TCV.md",
       "titulo": "Regras de MRR, TCV, faturamento e renovação",
       "categoria": "regras-de-receita",
-      "atualizado_em": "2026-09-28",
-      "sha256": "84d39185681dc2989ff77549e1eb9c2eb10de45f9cdd23acc940831c057a4968",
-      "trechos": 9
+      "atualizado_em": "2026-12-15",
+      "sha256": "bb4e23d6e5980453b3c46afd84e6c17995a3a980da28c09333f5202b3adc0609",
+      "trechos": 12
     },
     {
       "id": "arquitetura",
@@ -79,8 +79,8 @@
       "titulo": "API B2C Finance V1",
       "categoria": "api",
       "atualizado_em": "2026-09-29",
-      "sha256": "cfdda813dc9deacf3715c1675f56bbf098455007a8dde38d8949b70e7e2b0189",
-      "trechos": 26
+      "sha256": "a282e1a720804d4cff084bb1d7c48d5c84bef54d56f4beb9c6ed02eda5115c53",
+      "trechos": 31
     }
   ],
   "trechos": [
@@ -340,7 +340,7 @@
         "categoria": "regras-de-receita",
         "secao": "Introdução",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -353,7 +353,7 @@
         "categoria": "regras-de-receita",
         "secao": "Modalidades de cliente",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -366,7 +366,7 @@
         "categoria": "regras-de-receita",
         "secao": "Modalidades de cliente › MRR — receita recorrente mensal",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -379,7 +379,7 @@
         "categoria": "regras-de-receita",
         "secao": "Modalidades de cliente › TCV — contrato de valor fechado",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -392,7 +392,7 @@
         "categoria": "regras-de-receita",
         "secao": "Outros tipos de receita",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -405,7 +405,7 @@
         "categoria": "regras-de-receita",
         "secao": "Como os totais do mês se formam",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -418,7 +418,7 @@
         "categoria": "regras-de-receita",
         "secao": "Carteira do mês",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -431,12 +431,51 @@
         "categoria": "regras-de-receita",
         "secao": "Renovação",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
     {
       "id": "regras-mrr-tcv#009",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: Regras de MRR, TCV, faturamento e renovação\nSeção: Status do cliente × cobrança (dez/2026)\n\nRegra em código: `src/lib/services/coherence-alerts.ts` (alertas) e `src/lib/services/billing-generation.ts` (geração).\n- **Só recebe cobrança automática** quem tem status de receita **na competência**, pela linha do tempo: Ativo, Em renovação ou Inadimplente. Vale para o ciclo automático de `/cobrancas` e para o botão \"Gerar cobranças do mês\".\n- **Prospecção e Lead** não recebem cobrança automática. Cobrança ou pagamento de cliente em Prospecção aparece como **alerta de incoerência**; o status só muda se alguém confirmar.\n- **Pausado, Perdido e Inativo** não recebem cobrança nova. Cobrança em aberto ou pagamento de competência **posterior** ao início desse status é alerta. Dívida de antes da saída é fato e não gera alerta.\n- **Perda do cliente:** cancela (sem apagar) as cobranças futuras sem pagamento, gravando quem cancelou (`canceledBy`), e passa os contratos vigentes para **Encerrado** (sem apagar), com auditoria.\n- **Contrato MRR de cliente TCV** é ignorado pela geração e aparece como alerta.\n- **Invisível para a cobrança:** cliente com contrato vigente ou pagamento que o ciclo não enxerga (Prospecção com contrato, ativo sem modalidade, MRR sem valor mensal) aparece como alerta.",
+      "metadata": {
+        "docId": "regras-mrr-tcv",
+        "titulo": "Regras de MRR, TCV, faturamento e renovação",
+        "categoria": "regras-de-receita",
+        "secao": "Status do cliente × cobrança (dez/2026)",
+        "fonte": "docs/REGRAS_MRR_TCV.md",
+        "atualizado_em": "2026-12-15",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "regras-mrr-tcv#010",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: Regras de MRR, TCV, faturamento e renovação\nSeção: Status do cliente × cobrança (dez/2026) › \"Gerar cobranças do mês\"\n\n- Abre uma **prévia**: quem vai receber, meses anteriores sem cobrança (separados) e quem fica de fora, com o motivo. A execução usa **a mesma lista**.\n- Meses passados só são criados se forem **marcados um a um**. Dá para desmarcar clientes.\n- Idempotente: o que já existe, inclusive cobrança removida do mês, não é recriado. Cada execução grava auditoria com um `correlationId`.",
+      "metadata": {
+        "docId": "regras-mrr-tcv",
+        "titulo": "Regras de MRR, TCV, faturamento e renovação",
+        "categoria": "regras-de-receita",
+        "secao": "Status do cliente × cobrança (dez/2026) › \"Gerar cobranças do mês\"",
+        "fonte": "docs/REGRAS_MRR_TCV.md",
+        "atualizado_em": "2026-12-15",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "regras-mrr-tcv#011",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: Regras de MRR, TCV, faturamento e renovação\nSeção: Status do cliente × cobrança (dez/2026) › Mudança de MRR para TCV\n\n- Na edição do cliente, trocar a modalidade de MRR para TCV abre o fluxo **\"Mudar para TCV\"**, com prévia e confirmação. Pede valor total, prazo (ou indeterminado, pela action) e a competência da cobrança TCV.\n- O contrato MRR vigente vai para **Encerrado** (não é apagado), o contrato TCV e a cobrança TCV são criados, o termo comercial vigente é encerrado e um termo TCV é aberto.\n- As mensalidades MRR **da competência escolhida em diante sem pagamento** são canceladas (motivo \"Mudança para TCV\") e aparecem em \"Removidos do mês\". As pagas e parciais ficam.\n- Tudo é auditado com um `correlationId` só.\n- A API (`PATCH /api/v1/clients/:id`) continua aceitando a troca de modalidade como campo, mas devolve `avisos: [\"modalidade alterada sem gerar cobrança TCV\"]`.",
+      "metadata": {
+        "docId": "regras-mrr-tcv",
+        "titulo": "Regras de MRR, TCV, faturamento e renovação",
+        "categoria": "regras-de-receita",
+        "secao": "Status do cliente × cobrança (dez/2026) › Mudança de MRR para TCV",
+        "fonte": "docs/REGRAS_MRR_TCV.md",
+        "atualizado_em": "2026-12-15",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "regras-mrr-tcv#012",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: Regras de MRR, TCV, faturamento e renovação\nSeção: Para responder bem\n\n- **\"Qual é o MRR?\"** → consulte a API (`consultar_dashboard`). Este documento só explica o que o número significa.\n- **\"Por que o TCV de março está tão alto?\"** → o TCV entra cheio no mês da entrada, sem rateio. Confira na API quais cobranças TCV existem naquela competência.\n- **\"O cliente pagou em outubro a mensalidade de agosto; agosto melhora?\"** → não. O dinheiro conta em outubro como recuperação, e agosto continua com o valor em aberto no fechamento.",
       "metadata": {
         "docId": "regras-mrr-tcv",
@@ -444,7 +483,7 @@
         "categoria": "regras-de-receita",
         "secao": "Para responder bem",
         "fonte": "docs/REGRAS_MRR_TCV.md",
-        "atualizado_em": "2026-09-28",
+        "atualizado_em": "2026-12-15",
         "tipo": "conhecimento"
       }
     },
@@ -1048,7 +1087,7 @@
     },
     {
       "id": "api#007",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints\n\n| Método e rota | Scope |\n|---|---|\n| `GET /health` | — (qualquer token válido) |\n| `GET /me` | — |\n| `GET /dashboard/summary` | `dashboard.read` |\n| `GET /clients` · `GET /clients/:id` | `clients.read` |\n| `GET /clients/:id/status-history` | `client_status.read` |\n| `GET /receivables` · `GET /receivables/:id` | `receivables.read` |\n| `GET /expenses` · `GET /expenses/:id` | `expenses.read` |\n| `GET /cash/summary` | `cash.read` |\n| `GET /upsells` | `upsells.read` |\n| `GET /routine/daily` | `routine.read` |\n| `GET /reports/daily` · `GET /reports/monthly` | `reports.read` (as seções dependem de outros scopes; ver 3.9) |\n| `GET /search` | `clients.read` (com `type=client`) |",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints\n\n| Método e rota | Scope |\n|---|---|\n| `GET /health` | — (qualquer token válido) |\n| `GET /me` | — |\n| `GET /dashboard/summary` | `dashboard.read` |\n| `GET /clients` · `GET /clients/:id` | `clients.read` |\n| `GET /clients/:id/status-history` | `client_status.read` |\n| `GET /receivables` · `GET /receivables/:id` | `receivables.read` |\n| `GET /expenses` · `GET /expenses/:id` · `GET /expenses/overdue` | `expenses.read` |\n| `GET /cash/summary` | `cash.read` |\n| `GET /upsells` | `upsells.read` |\n| `GET /routine/daily` | `routine.read` |\n| `GET /reports/daily` · `GET /reports/monthly` | `reports.read` (as seções dependem de outros scopes; ver 3.9) |\n| `GET /search` | `clients.read` (com `type=client`) |",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1074,7 +1113,7 @@
     },
     {
       "id": "api#009",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`\n\nRetorna os indicadores oficiais do mês. Eles saem do **mesmo motor de métricas** do Dashboard (`computePeriodMetrics`).\n```json\n{ \"competence\": \"2026-09\", \"partial\": true,\n  \"metrics\": { \"mrr_oficial\": { \"value\": 45200, \"name\": \"MRR oficial\", \"unit\": \"currency\" }, \"…\": {} } }\n```\n- **Chaves:**\n  - Faturamento e receita: `faturamento_total`, `mrr_oficial`, `tcv_faturado`, `tcv_vendido`, `receita_extra_reconhecida`, `faturamento_esperado`.\n  - Recebimento: `recebido_competencia`, `em_aberto`, `vencido`.\n  - Resultado: `resultado_mes`, `margem_gerencial`, `percentual_recorrencia`, `percentual_realizacao`.\n  - Clientes: `clientes_ativos`, `novos_clientes`, `churn_quantidade`, `churn_valor`, `churn_rate`, `ticket_medio`.\n  - Custos: `custo_por_cliente`, `percentual_folha`.\n- **`unit`:** `currency`, `percent` ou `count`.\n- **Valor nulo:** `null` significa que o indicador não é calculável (por exemplo, denominador zero).",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`\n\nRetorna os indicadores oficiais do mês. Eles saem do **mesmo motor de métricas** do Dashboard (`computePeriodMetrics`).\n```json\n{ \"competence\": \"2026-09\", \"partial\": true,\n  \"metrics\": { \"mrr_oficial\": { \"value\": 45200, \"name\": \"MRR oficial\", \"unit\": \"currency\" }, \"…\": {} } }\n```",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1087,6 +1126,32 @@
     },
     {
       "id": "api#010",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`\n\n- **Chaves:**\n  - Faturamento e receita: `faturamento_total`, `mrr_oficial`, `tcv_faturado`, `tcv_vendido`, `receita_extra_reconhecida`, `faturamento_esperado`.\n  - Recebimento: `recebido_competencia`, `em_aberto`, `vencido`.\n  - Resultado: `resultado_mes`, `margem_gerencial`, `percentual_recorrencia`, `percentual_realizacao`.\n  - Clientes: `clientes_ativos`, `novos_clientes`, `churn_quantidade`, `churn_valor`, `churn_rate`, `ticket_medio`.\n  - Custos: `custo_por_cliente`, `percentual_folha`.\n  - **Fonte única de recebimentos (adicionadas em dez/2026, plano de reestruturação §4.1):** `esperado_competencia`, `recebido_referente_mes`, `recebido_no_mes`, `recuperacao`, `adiantamentos`, `outros_recebimentos`, `recebido_caixa`. Todas `currency`.\n- **`unit`:** `currency`, `percent` ou `count`.\n- **Valor nulo:** `null` significa que o indicador não é calculável (por exemplo, denominador zero).\n- **Chaves legadas (dez/2026):** `faturamento_esperado` e `recebido_competencia` **mantêm o valor de sempre** para não mudar o número de integrações já ligadas (o relatório do bot lê `recebido_competencia` como \"recebido no mês\"). Na prática, `faturamento_esperado` = `faturamento_total` e `recebido_competencia` = `recebido_caixa`. Os números por definição estão nas chaves novas:\n  - `esperado_competencia`: soma das cobranças da competência com `recognitionMode = REVENUE`, sem canceladas e sem renegociadas (é o \"Faturamento esperado\" da Gestão do Mês);\n  - `recebido_referente_mes`: aplicado às cobranças da competência em qualquer data (inclui parciais; não inclui receita extra);\n  - `recebido_no_mes`: aplicado a cobranças com pagamento dentro do mês, de qualquer competência (inclui parciais; não inclui receita extra);",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#011",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`\n\n- `recuperacao` e `adiantamentos`: partes de `recebido_no_mes` aplicadas a competências anteriores (e parcelas de acordo) e posteriores;\n  - `outros_recebimentos`: Receita Extra manual + entradas avulsas, sempre separado;\n  - `recebido_caixa` = `recebido_no_mes` + `outros_recebimentos` (o \"Recebido\" do Dashboard).\n  - **Ponte:** `recebido_no_mes` = referente pago no mês + `recuperacao` + `adiantamentos`.\n- **`percentual_folha`:** folha APROVADA ou PAGA da competência, líquida (desconto negativo; rascunho não entra) ÷ `faturamento_total`. Faturamento zero → `null`. A fórmula não mudou; a descrição do registry passou a dizer isso explicitamente.",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "3. Endpoints › 3.2 `GET /dashboard/summary?competence=AAAA-MM`",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#012",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.3 `GET /clients`\n\n| Parâmetro | Descrição |\n|---|---|\n| `competence` | `AAAA-MM`. Competência do status (padrão: a atual). |\n| `search` | Texto contido em nome, razão social, documento, e-mail, nicho, cidade ou responsáveis. |\n| `status` | `LEAD`, `PROSPECT`, `ACTIVE`, `INACTIVE`, `PAUSED`, `RENEWAL`, `DELINQUENT`, `CHURNED`. Também aceita `revenue_active` (Ativo, Renovação ou Inadimplente, isto é, quem gera receita) e `all`. **Sem `status`:** todos menos `CHURNED`, como na tela. |\n| `modality` | `MRR` ou `TCV`. |\n| `responsible` | Responsável comercial, pelo nome, sem diferenciar maiúsculas. |\n| `delinquency` | Inadimplência **na competência**: `paid`, `owing` ou `no_billing`. O ajuste manual do mês vence o cálculo pelas cobranças, como na tela. |\n| `renewalMonth` | `AAAA-MM`. Expectativa de renovação naquele mês. |\n| `segment` | Nicho, por nome ou id. |\n| `page`, `pageSize` | Paginação. |\n- **Item:**\n  - Identificação: `id`, `name`, `legalName`, `document` (**mascarado**), `status`, `modality`, `segment`, `responsible`.\n  - Contrato: `paymentDay`, `monthlyValue`, `totalContractValue`, `contractTerm` (`\"12 meses\"` ou `\"Indeterminado\"`), `expectedRenewalDate`, `startedAt`.\n  - Situação: `delinquency` `{ status, manual }` e `scheduledStatusChange`.\n- **Ordem:** por nome.\n- **Fonte das regras:** os filtros usam o mesmo código da tela Clientes (`src/lib/services/client-query.ts`).",
       "metadata": {
         "docId": "api",
@@ -1099,7 +1164,7 @@
       }
     },
     {
-      "id": "api#011",
+      "id": "api#013",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.4 `GET /clients/:id` e `GET /clients/:id/status-history`\n\n- **Detalhe** (`?competence=` opcional):\n  - Cadastro com o **documento completo**, contatos e responsáveis.\n  - `status` com `current`, `atCompetence` e `scheduledChange`.\n  - `financial`, com contratos ativos, valor em aberto, vencido, receita total, próximo vencimento, situação e serviços ativos.\n- **Histórico de status:** `intervals[]` com os campos `status`, `effectiveFrom`, `effectiveTo` (null quando é o vigente), `reason`, `origin`, `needsReview` e `recordedAt`.\n  - `currentStatus` é o status de hoje.\n  - `scheduled[]` lista as alterações futuras.",
       "metadata": {
         "docId": "api",
@@ -1112,7 +1177,7 @@
       }
     },
     {
-      "id": "api#012",
+      "id": "api#014",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.5 `GET /receivables` e `GET /receivables/:id`\n\n| Parâmetro | Descrição |\n|---|---|\n| `competence` | `AAAA-MM`. Cobranças da competência. É a janela padrão, com a competência atual. |\n| `dateFrom`, `dateTo` | Janela por **vencimento**, com as duas datas inclusivas e máximo de 400 dias. Os dois são obrigatórios juntos e não se combinam com `competence`. |\n| `status` | Um ou mais, separados por vírgula: `UPCOMING`, `PAID`, `PAID_LATE`, `PAID_OTHER_MONTH`, `OVERDUE`, `DELINQUENT`, `PARTIAL`, `REMOVED`, `RENEGOTIATED`. O atalho `open` equivale a `UPCOMING`, `OVERDUE`, `DELINQUENT` e `PARTIAL`. |\n| `clientId` | Só as cobranças deste cliente. |\n- **Status:** é o mesmo da tela de Recebimentos (`cycleStatusOf`), **derivado na hora** a partir do vencimento. Uma cobrança pendente com vencimento passado já sai como `OVERDUE`, mesmo que o job ainda não a tenha marcado.\n- **Canceladas e renegociadas:**\n  - Cobranças removidas do mês (`REMOVED`) só aparecem quando pedidas.\n  - `RENEGOTIATED` é a dívida já acordada: não conta como vencida e tem `openAmount` igual a 0.\n- **Item:** `id`, `client`, `description`, `competence`, `amount`, `paidAmount`, `openAmount`, `dueDate`, `paidAt`, `status`, `daysLate`, `kind`, `revenueType`, `installmentNumber` e `collectionStatus`.\n- **Totais:** `meta.totals` traz `{ amount, paidAmount, openAmount }` do filtro inteiro, não só da página.\n- **Detalhe:** inclui `notes` e `payments[]`.\n- **`DELINQUENT` não é \"toda a inadimplência\":** são só as cobranças escaladas manualmente para inadimplência. E esta rota sempre olha uma janela, que por padrão é o mês atual. Lista vazia aqui não quer dizer que ninguém deve. Para a posição de inadimplência, use `GET /receivables/delinquency`.",
       "metadata": {
         "docId": "api",
@@ -1125,7 +1190,7 @@
       }
     },
     {
-      "id": "api#013",
+      "id": "api#015",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.5b `GET /receivables/delinquency` — inadimplência atual\n\nA **posição de hoje**, com a **mesma regra e a mesma função** da tela Inadimplência (`filtroDeCobrancaVencida` + `getDelinquentClients`, em `src/lib/services/billing-metrics.ts`).\n- **Regra:** cobrança em aberto (`PENDING`, `PARTIAL` ou `OVERDUE`) com vencimento **antes de hoje**, pelo dia civil de America/Bahia, ou já marcada `OVERDUE`. Vale para **qualquer competência**. Ficam fora a paga, a removida do mês e a renegociada.\n- **Sem gravação:** o vencimento é derivado na leitura. Não roda `markOverdueBillings` nem `ensureMonthlyBillings`.\n| Parâmetro | Descrição |\n|---|---|\n| `competence` | Opcional, `AAAA-MM`. **Recorte:** só as cobranças daquela competência que estão vencidas hoje. Sem ele, considera todas as competências. |\n| `page`, `pageSize` | Paginação (padrão 1 e 50; máximo 200). |",
       "metadata": {
         "docId": "api",
@@ -1138,7 +1203,7 @@
       }
     },
     {
-      "id": "api#014",
+      "id": "api#016",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.5b `GET /receivables/delinquency` — inadimplência atual\n\n- **Item (um por cliente):** `client { id, name }`, `overdueAmount`, `billingCount`, `oldestDueDate`, `daysOverdue`, `agingBucket` (`1-15`, `16-30`, `31-60`, `60+`). Não traz telefone, documento nem outros dados pessoais.\n- **Meta:**\n  - `asOf`: a data da posição;\n  - `scope`: `all_open` ou `competence`, com a descrição;\n  - `rule`: a regra aplicada;\n  - `totals { clients, overdueAmount, billings }`: do filtro **inteiro**, não da página;\n  - `sort`: maior saldo, depois nome e id (ordem determinística);\n  - `pagination`.\n- **Acesso:** scope `receivables.read`. Em nome de uma pessoa (`X-B2C-Identity`), ela precisa também de **\"Ver inadimplência\"** (`recebimentos.ver_inadimplencia`), como na tela; sem isso, `403 user_forbidden`. A resolução de identidade devolve essa permissão em `permissions`, e é ela que libera a ferramenta `consultar_inadimplencia` no agente.\n- **Não confundir com:**\n  - `/receivables?status=OVERDUE`: vencidas de uma janela;\n  - `status=DELINQUENT`: só as escaladas manualmente;\n  - a fila de cobrança da Rotina do dia, que é priorizada e omite quem já foi tratado ou removido no dia.",
       "metadata": {
         "docId": "api",
@@ -1151,8 +1216,8 @@
       }
     },
     {
-      "id": "api#015",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.6 `GET /expenses` e `GET /expenses/:id`\n\n| Parâmetro | Descrição |\n|---|---|\n| `dateFrom`, `dateTo` | Janela pela **data do lançamento**, inclusiva. O padrão é o mês atual. |\n| `status` | `pendente`, `pago`, `cancelado` ou `vencida`. `vencida` é pendente com vencimento antes de hoje, a mesma regra da tela. `pendente` exclui as vencidas. |\n| `category` | Id ou nome da categoria. |\n- **O que entra:** só lançamentos do tipo despesa.\n- **Item:** `id`, `description`, `amount`, `date`, `dueDate`, `status` (o derivado), `rawStatus`, `category`, `type`, `recurrence`, `recurring`, `paymentMethod`, `client` e `account`.\n- **Totais:** `meta.totalAmount` soma o filtro inteiro.",
+      "id": "api#017",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.6 `GET /expenses` e `GET /expenses/:id`\n\n| Parâmetro | Descrição |\n|---|---|\n| `dateFrom`, `dateTo` | Janela pela **data do lançamento**, inclusiva. O padrão é o mês atual. |\n| `status` | `pendente`, `pago`, `cancelado` ou `vencida`. `vencida` é pendente com vencimento antes de hoje, a mesma regra da tela, **dentro do período**. `pendente` exclui as vencidas. |\n| `category` | Id ou nome da categoria. |\n- **O que entra:** só lançamentos do tipo despesa. **Sem `status`, as canceladas ficam de fora** (desde 12/2026 \"excluir\" na tela cancela em vez de apagar; peça `status=cancelado` para vê-las).\n- **Item:** `id`, `description`, `amount`, `date`, `dueDate`, `status` (o derivado), `rawStatus`, `category`, `type`, `recurrence`, `recurring`, `paymentMethod`, `client` e `account`. **Acrescentados em 12/2026:** `paidAt` (data do pagamento; `null` em despesa paga antes do campo existir), `paidAmount` (total pago; parcial acumulado), `openAmount` (saldo em aberto), `partiallyPaid` e `supplier` (fornecedor).\n- **Totais:** `meta.totalAmount` soma o filtro inteiro.",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1164,8 +1229,21 @@
       }
     },
     {
-      "id": "api#016",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.7 `GET /cash/summary`\n\nUsa as mesmas fontes da tela Caixa (`getLiquidez` e `getCashSummary`).\n- **Posição de hoje:** `available`, `accountsBalance`, `commitments` e `breakdown[]`.\n- **Próximos 30 dias:** `next30Days`.\n- **`projection`:** saldo projetado. A receber vencido **não entra** no saldo projetado e aparece em separado.\n- **`month`:** entradas, saídas e projeções de 30, 60 e 90 dias.",
+      "id": "api#018",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.6.1 `GET /expenses/overdue` (12/2026)\n\n**Todas** as despesas vencidas e não pagas, de **qualquer mês** (sem o limite de mês de `GET /expenses`).\n- **Regra:** pendente/devendo com vencimento (ou, sem vencimento, a data) antes de hoje (dia civil, America/Bahia). Fora: paga, cancelada e compra de cartão que já está numa fatura (é paga pela fatura).\n- **Valor:** o saldo (`openAmount`), com o pagamento parcial já descontado.\n- **Mesma função** da visão \"Todas as vencidas\" de Contas a Pagar e da linha de vencidas do Caixa: `meta.totals.openAmount` = `overdueExpenses.amount` de `GET /cash/summary`.\n- **Item:** o mesmo de `GET /expenses`, mais `previousMonth` (venceu antes do mês corrente).\n- **`meta`:** `asOf` e `totals` (`count`, `openAmount`, `previousMonths`, `currentMonth`). Paginação normal (`page`, `pageSize`); ordem: vencimento mais antigo primeiro.",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "3. Endpoints › 3.6.1 `GET /expenses/overdue` (12/2026)",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#019",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.7 `GET /cash/summary`\n\nUsa as mesmas fontes da tela Caixa (`getLiquidez` e `getCashSummary`). Desde 12/2026, a projeção é **uma só** para `/caixa` e `/fluxo` (mesma janela de 30 dias, mesmas linhas).\n- **Posição de hoje:** `available`, `accountsBalance`, `commitments` e `breakdown[]`. `commitments` = contas vencidas (**de qualquer mês**) + contas que vencem dentro da janela; o rótulo novo vem em `commitmentLabel` (\"Contas vencidas + vencendo em N dias\", antes \"compromisso imediato\").\n- **Próximos 30 dias:** `next30Days`.\n- **`projection`:** saldo projetado. A receber vencido **não entra** no saldo projetado e aparece em separado. Cobrança **renegociada** não entra (as parcelas, sim — antes a dívida contava duas vezes). **Campos acrescentados em 12/2026** (abertura de `payable`): `overdueExpensesPreviousMonths` (vencidas de meses anteriores, linha própria), `overdueExpensesCurrentMonth`, `expensesInWindow`, `cardInvoices` e `approvedPayroll`. `payable` passou a incluir faturas de cartão e folha aprovada da janela, e a usar o saldo das despesas com pagamento parcial.\n- **`overdueExpenses`** (12/2026): `count`, `amount` e `previousMonths` — a parte vencida de `commitments`, igual a `GET /expenses/overdue`.\n- **`month`:** entradas, saídas e projeções de 30, 60 e 90 dias.",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1177,7 +1255,7 @@
       }
     },
     {
-      "id": "api#017",
+      "id": "api#020",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.8 `GET /upsells`\n\n| Parâmetro | Descrição |\n|---|---|\n| `status` | `OPPORTUNITY`, `NEGOTIATION`, `WON`, `LOST` ou `PAUSED`. |\n| `clientId` | Id do cliente. |\n| `responsible` | Nome do responsável, sem diferenciar maiúsculas. O B2C Finance grava o responsável do upsell como **texto**, sem vínculo a um usuário, por isso não existe filtro `responsibleId`. |\n- **Totais:** `meta.totalValue` soma o valor potencial do filtro inteiro.",
       "metadata": {
         "docId": "api",
@@ -1190,7 +1268,7 @@
       }
     },
     {
-      "id": "api#018",
+      "id": "api#021",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.9 `GET /routine/daily`\n\nRetorna a rotina do dia, com o **mesmo montador** da tela Rotina (`montarRotinaDoDia`).\n- **Conteúdo:** `actions[]`, `collections` (vencidos e próximos), `payments` (vencidos e próximos), `renewals`, `cash` e `openUpsells`.\n- **Seções limitadas pelos scopes:** cada seção só é preenchida se a conta tiver o scope da área:\n  - `receivables.read` → cobranças;\n  - `expenses.read` → pagamentos;\n  - `cash.read` → caixa;\n  - `clients.read` → renovações;\n  - `upsells.read` → upsell.\n- **Diferença para a tela:** a API **não** marca cobranças como vencidas antes de montar a rotina, porque isso seria uma escrita. A fila de cobrança usa o vencimento, então o conteúdo é o mesmo.",
       "metadata": {
         "docId": "api",
@@ -1203,8 +1281,8 @@
       }
     },
     {
-      "id": "api#019",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.10 `GET /reports/daily?date=AAAA-MM-DD` e `GET /reports/monthly?competence=AAAA-MM`\n\nOs relatórios exigem `reports.read`. **Cada seção** depende também do scope da área dela; o relatório não é um atalho para ler o que o scope não permite. As seções omitidas aparecem em `meta.omittedSections`.\n- **Diário** (padrão: hoje):\n  | Seção | Conteúdo | Scope exigido |\n  |---|---|---|\n  | `receivables` | Cobranças que vencem no dia e pagamentos confirmados no dia | `receivables.read` |\n  | `expenses` | Despesas que vencem no dia (ou lançadas no dia, quando não têm vencimento) | `expenses.read` |\n  | `expenses.paid` | Despesas **marcadas como pagas** no dia (pela trilha de auditoria, porque a despesa não guarda data de pagamento) | `expenses.read` |\n  | `clients` | Mudanças de status com vigência no dia (`statusChanges`) e **registradas** no dia (`statusChangesRecorded`); clientes com entrada no dia (`newClients`) e **cadastrados** no dia (`createdClients`) | `clients.read` ou `client_status.read` |\n  | `upsells` | Oportunidades **criadas** e **vendidas** no dia | `upsells.read` |\n- **Mensal** (padrão: a competência atual):\n  | Seção | Conteúdo | Scope exigido |\n  |---|---|---|\n  | `closing` | Estado do fechamento da competência | — (sempre incluída) |\n  | `indicators` | Os mesmos indicadores de `/dashboard/summary` | `dashboard.read` |\n  | `portfolio` | Carteira por status **na competência** | `clients.read` ou `client_status.read` |\n  | `receivables` | Contagem, totais e divisão por status | `receivables.read` |\n  | `expenses` | Total e divisão por status | `expenses.read` |",
+      "id": "api#022",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.10 `GET /reports/daily?date=AAAA-MM-DD` e `GET /reports/monthly?competence=AAAA-MM`\n\nOs relatórios exigem `reports.read`. **Cada seção** depende também do scope da área dela; o relatório não é um atalho para ler o que o scope não permite. As seções omitidas aparecem em `meta.omittedSections`.\n- **Diário** (padrão: hoje):\n  | Seção | Conteúdo | Scope exigido |\n  |---|---|---|\n  | `receivables` | Cobranças que vencem no dia e pagamentos confirmados no dia | `receivables.read` |\n  | `expenses` | Despesas que vencem no dia (ou lançadas no dia, quando não têm vencimento) | `expenses.read` |\n  | `expenses.paid` | Despesas **marcadas como pagas** no dia (pela trilha de auditoria, porque a despesa não guarda data de pagamento) | `expenses.read` |\n  | `clients` | Mudanças de status com vigência no dia (`statusChanges`) e **registradas** no dia (`statusChangesRecorded`); clientes com entrada no dia (`newClients`) e **cadastrados** no dia (`createdClients`) | `clients.read` ou `client_status.read` |\n  | `upsells` | Oportunidades **criadas** e **vendidas** no dia | `upsells.read` |\n- **Mensal** (padrão: a competência atual):",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1216,7 +1294,20 @@
       }
     },
     {
-      "id": "api#020",
+      "id": "api#023",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.10 `GET /reports/daily?date=AAAA-MM-DD` e `GET /reports/monthly?competence=AAAA-MM`\n\n| Seção | Conteúdo | Scope exigido |\n  |---|---|---|\n  | `closing` | Estado do fechamento da competência | — (sempre incluída) |\n  | `indicators` | Os mesmos indicadores de `/dashboard/summary` | `dashboard.read` |\n  | `portfolio` | Carteira por status **na competência** | `clients.read` ou `client_status.read` |\n  | `receivables` | Contagem, totais e divisão por status | `receivables.read` |\n  | `receipts` | **Adicionada em dez/2026.** Recebimentos da competência pela fonte única (`src/lib/metrics/recebimentos-mes.ts`), o mesmo número do Dashboard, da Gestão do Mês e do relatório de recebimentos: `expected`, `receivedForCompetence` (+ `receivedForCompetenceBreakdown`: `paidWithinMonth`, `paidLater`, `paidInAdvance`), `receivedInMonth`, `overdueRecovery`, `advances`, `otherReceipts` (`manualExtraRevenue`, `looseIncome`, `total`), `overdueOpen`, `stillOpen`, `settlementInstallments`, `overpaymentToCredit`, `bridge`, `grandTotal`, `legends` | `receivables.read` |\n  | `expenses` | Total e divisão por status | `expenses.read` |",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "3. Endpoints › 3.10 `GET /reports/daily?date=AAAA-MM-DD` e `GET /reports/monthly?competence=AAAA-MM`",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#024",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 3. Endpoints › 3.11 `GET /search?q=…&type=client`\n\nServe para o agente descobrir de qual cliente o usuário está falando. Exemplo: `GET /search?q=face%20love&type=client`.\n| Parâmetro | Descrição |\n|---|---|\n| `q` | De 2 a 100 caracteres. |\n| `type` | `client` (padrão). É o único tipo nesta versão. |\n| `limit` | De 1 a 25 (padrão 10). |\n- **Casamento:**\n  - Considera nome, razão social e documento.\n  - **Ignora acento, maiúsculas e espaços:** `facelove estetica` acha \"Face Love Estética\".\n  - Para o documento, bastam 4 dígitos ou mais.\n- **Ordem:** por relevância (`score` de 0 a 100) e, em empate, por nome.\n- **Resultado:** traz só o necessário para desambiguar:\n```json\n{ \"type\": \"client\", \"id\": \"cm…\", \"name\": \"Face Love Estética\", \"legalName\": \"Face Love Clínica Ltda\",\n  \"document\": \"**.***.***/0001-90\", \"status\": { \"code\": \"ACTIVE\", \"label\": \"Ativo\" }, \"modality\": \"MRR\", \"score\": 90 }\n```\n- **Status:** o `status` é o de **hoje**.\n- **Máscara do documento:** o CNPJ mostra filial e dígitos verificadores; o CPF mostra só os dígitos verificadores.\n- **Total:** `meta.total` diz quantos clientes casaram. Se houver vários, o agente deve perguntar ao usuário qual deles.",
       "metadata": {
         "docId": "api",
@@ -1229,8 +1320,8 @@
       }
     },
     {
-      "id": "api#021",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\nToda escrita:\n- exige o **scope** próprio e o header **`Idempotency-Key`**;\n- roda no **dono da integração**:\n  - `ownerId` no corpo é recusado (400);\n  - id de outro dono dá 404;\n- chama a **mesma função de domínio da tela**;\n- grava o **AuditLog** (diferença campo a campo) e a linha em **Atividades da IA/API**;\n- devolve a **entidade resultante**;\n- **invalida o cache** das telas afetadas.\nOs corpos são validados com Zod em modo estrito: campo desconhecido dá 400. Os schemas e exemplos completos estão na OpenAPI (`/api/docs`).\n| Método e rota | Scope | Função de domínio | Resposta |\n|---|---|---|---|\n| `POST /clients` | `clients.create` | `salvarCliente` (duplicidade, MRR/TCV, contrato e cobranças) | 201, com o cliente (igual a `GET /clients/:id`) |\n| `PATCH /clients/:id` | `clients.update` | `salvarCliente` (sem mudar status) | 200, com o cliente |\n| `POST /clients/:id/status-changes` | `client_status.write` | `changeClientStatus` (linha do tempo) | 201, com `change` e `statusHistory` |\n| `POST /receivables/:id/payments` | `receivables.register_payment` | `registerPayment` (motor de Recebimentos) | 201, com `payment` e `receivable` |\n| `POST /expenses` | `expenses.create` | `salvarDespesa` | 201, com a despesa |\n| `PATCH /expenses/:id` | `expenses.update` | `salvarDespesa` | 200, com a despesa |\n| `POST /expenses/:id/pay` | `expenses.pay` | `setExpenseStatus` (motor) | 200, com `alreadyPaid` e `expense` |\n| `POST /upsells` | `upsells.create` | `salvarUpsell` | 201, com a oportunidade |\n| `PATCH /upsells/:id` | `upsells.update` | `salvarUpsell` | 200, com a oportunidade |\n| `POST /routine/actions/:id/complete` | `routine.write` | `concluirAcaoDaRotina` | 200, com a ação |\n`GET /upsells/:id` (`upsells.read`) também entrou, para ler o que foi escrito.",
+      "id": "api#025",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\nToda escrita:\n- exige o **scope** próprio e o header **`Idempotency-Key`**;\n- roda no **dono da integração**:\n  - `ownerId` no corpo é recusado (400);\n  - id de outro dono dá 404;\n- chama a **mesma função de domínio da tela**;\n- grava o **AuditLog** (diferença campo a campo) e a linha em **Atividades da IA/API**;\n- devolve a **entidade resultante**;\n- **invalida o cache** das telas afetadas.\nOs corpos são validados com Zod em modo estrito: campo desconhecido dá 400. Os schemas e exemplos completos estão na OpenAPI (`/api/docs`).\n| Método e rota | Scope | Função de domínio | Resposta |\n|---|---|---|---|\n| `POST /clients` | `clients.create` | `salvarCliente` (duplicidade, MRR/TCV, contrato e cobranças) | 201, com o cliente (igual a `GET /clients/:id`) |\n| `PATCH /clients/:id` | `clients.update` | `salvarCliente` (sem mudar status) | 200, com o cliente |\n| `POST /clients/:id/status-changes` | `client_status.write` | `changeClientStatus` (linha do tempo) | 201, com `change` e `statusHistory` |\n| `POST /receivables/:id/payments` | `receivables.register_payment` | `registerPayment` (motor de Recebimentos) | 201, com `payment` e `receivable` |\n| `POST /expenses` | `expenses.create` | `salvarDespesa` | 201, com a despesa |\n| `PATCH /expenses/:id` | `expenses.update` | `salvarDespesa` | 200, com a despesa |\n| `POST /expenses/:id/pay` | `expenses.pay` | `pagarDespesa` (motor) | 200, com `alreadyPaid`, `fullyPaid` e `expense` |\n**`POST /expenses/:id/pay` (corpo opcional, 12/2026).** Sem corpo (ou `{}`), o comportamento é o de sempre: paga o saldo inteiro, com a data de hoje, mantendo a forma de pagamento já gravada. Campos opcionais:",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1242,8 +1333,8 @@
       }
     },
     {
-      "id": "api#022",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n**Fora da V1, de propósito:**\n- `DELETE` de qualquer coisa (clientes, cobranças, despesas, pagamentos);\n- reabrir competência;\n- gerir usuários e permissões;\n- decidir o funil do upsell (Vendido/Recusado lança ou cancela cobrança e pede a pergunta da tela);\n- despesa de cartão;\n- editar despesa paga ou a série de uma recorrência.\n**Status do cliente:**\n- **Nunca** muda por `PATCH /clients/:id`. O campo `status` no PATCH responde 400 e aponta para `POST /clients/:id/status-changes`.\n- O corpo da alteração é `{ \"status\": \"INACTIVE\", \"effectiveFrom\": \"2026-10-01\", \"reason\": \"…\" }`, e a mudança entra na linha do tempo:\n| Vigência | O que acontece |\n|---|---|\n| Hoje | Vale já. |\n| Futura | Fica programada; o status de hoje não muda. |\n| Mês passado | Exige `\"allowRetroactive\": true`, porque reescreve a carteira daquele mês. |\n| Competência fechada | 422 `competence_closed`. |\n**Pagamento:** antes do motor, a API confere:\n| Verificação | Regra | Se falhar |\n|---|---|---|\n| Dono | A cobrança pertence ao dono da integração. | 404 |\n| Estado | Cobrança quitada, removida ou renegociada não recebe. | 422 `invalid_state` |\n| Valor | Maior que zero, com no máximo 2 casas. Valor acima do saldo só com `\"allowOverpayment\": true` (o excedente vira crédito do cliente, como na tela). | 400 / 422 |\n| Data | `paidAt` não pode ser futura. O padrão é hoje. | 422 |\n| Competência | O mês do caixa (o do pagamento) não pode estar fechado. | 422 `competence_closed` |\n| Duplicidade | Já existe pagamento com o mesmo valor e a mesma data nesta cobrança. Para registrar mesmo assim, envie `\"allowDuplicate\": true`. | 409 `possible_duplicate` |\nAlém dessas verificações:",
+      "id": "api#026",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n- `paidAt` (`AAAA-MM-DD`): data do pagamento. Não pode ser futura.\n- `paidAmount`: valor pago agora. Menor que o saldo = **pagamento parcial**: a despesa continua `pendente`, `fullyPaid` vem `false` e `expense.openAmount` mostra o que falta. Pagamentos parciais se somam. Acima do saldo → 422.\n- `method`: `cartao`, `pix`, `debito`, `boleto` ou `dinheiro`. Sem ele, a forma já gravada fica.\n`POST /expenses` e `PATCH /expenses/:id` passaram a gravar o `AuditLog` dentro de `salvarDespesa` (a mesma trilha da tela); a edição não sobrescreve mais a forma de pagamento.\n| `POST /upsells` | `upsells.create` | `salvarUpsell` | 201, com a oportunidade |\n| `PATCH /upsells/:id` | `upsells.update` | `salvarUpsell` | 200, com a oportunidade |\n| `POST /routine/actions/:id/complete` | `routine.write` | `concluirAcaoDaRotina` | 200, com a ação |\n`GET /upsells/:id` (`upsells.read`) também entrou, para ler o que foi escrito.\n**Fora da V1, de propósito:**\n- `DELETE` de qualquer coisa (clientes, cobranças, despesas, pagamentos);\n- reabrir competência;\n- gerir usuários e permissões;\n- decidir o funil do upsell (Vendido/Recusado lança ou cancela cobrança e pede a pergunta da tela);\n- despesa de cartão;\n- editar despesa paga ou a série de uma recorrência.\n**Status do cliente:**\n- **Nunca** muda por `PATCH /clients/:id`. O campo `status` no PATCH responde 400 e aponta para `POST /clients/:id/status-changes`.\n- O corpo da alteração é `{ \"status\": \"INACTIVE\", \"effectiveFrom\": \"2026-10-01\", \"reason\": \"…\" }`, e a mudança entra na linha do tempo:",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1255,8 +1346,8 @@
       }
     },
     {
-      "id": "api#023",
-      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n- O pagamento grava a identidade externa `api` + integração + Idempotency-Key, então a **trava única do banco** também impede o mesmo pedido de virar dois pagamentos.\n- O registro roda em **transação** no motor.\n**Upsell:**\n- **Campos:** `clientId`, `serviceId` ou `description`, `amount`, `responsibleId`, `expectedCloseDate`, `notes`, e `status` só do funil aberto (`OPPORTUNITY`, `NEGOTIATION`, `PAUSED`).\n- **`responsibleId`:** é o **colaborador** (o mesmo cadastro do responsável do cliente). O nome dele é gravado, e sem ele o responsável é herdado do cliente.\n- **Transação:** a oportunidade e os serviços dela são gravados na mesma transação.\n**Transações:**\n- Pagamento, pagar despesa e alteração de status já eram transacionais nos motores.\n- Despesa com recorrência passou a nascer numa transação (antes, uma falha no meio deixava a série pela metade).\n- O cadastro de cliente segue a regra da tela: cadastro primeiro, relação e onboarding depois, sem derrubar o cadastro se esses complementos falharem.\n**Códigos de erro das escritas:** `idempotency_key_required`, `idempotency_key_reused`, `idempotency_in_progress`, `duplicate`, `possible_duplicate`, `invalid_state`, `competence_closed`, `retroactive_requires_confirmation`, `unprocessable`.",
+      "id": "api#027",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n| Vigência | O que acontece |\n|---|---|\n| Hoje | Vale já. |\n| Futura | Fica programada; o status de hoje não muda. |\n| Mês passado | Exige `\"allowRetroactive\": true`, porque reescreve a carteira daquele mês. |\n| Competência fechada | 422 `competence_closed`. |\n**Pagamento:** antes do motor, a API confere:\n| Verificação | Regra | Se falhar |\n|---|---|---|\n| Dono | A cobrança pertence ao dono da integração. | 404 |\n| Estado | Cobrança quitada, removida ou renegociada não recebe. | 422 `invalid_state` |\n| Valor | Maior que zero, com no máximo 2 casas. Valor acima do saldo só com `\"allowOverpayment\": true` (o excedente vira crédito do cliente, como na tela). | 400 / 422 |\n| Data | `paidAt` não pode ser futura. O padrão é hoje. | 422 |\n| Competência | O mês do caixa (o do pagamento) não pode estar fechado. | 422 `competence_closed` |\n| Duplicidade | Já existe pagamento com o mesmo valor e a mesma data nesta cobrança. Para registrar mesmo assim, envie `\"allowDuplicate\": true`. | 409 `possible_duplicate` |\nAlém dessas verificações:\n- O pagamento grava a identidade externa `api` + integração + Idempotency-Key, então a **trava única do banco** também impede o mesmo pedido de virar dois pagamentos.\n- O registro roda em **transação** no motor.\n**Upsell:**\n- **Campos:** `clientId`, `serviceId` ou `description`, `amount`, `responsibleId`, `expectedCloseDate`, `notes`, e `status` só do funil aberto (`OPPORTUNITY`, `NEGOTIATION`, `PAUSED`).\n- **`responsibleId`:** é o **colaborador** (o mesmo cadastro do responsável do cliente). O nome dele é gravado, e sem ele o responsável é herdado do cliente.\n- **Transação:** a oportunidade e os serviços dela são gravados na mesma transação.\n**Transações:**",
       "metadata": {
         "docId": "api",
         "titulo": "API B2C Finance V1",
@@ -1268,7 +1359,20 @@
       }
     },
     {
-      "id": "api#024",
+      "id": "api#028",
+      "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4. Escritas controladas\n\n- Pagamento, pagar despesa e alteração de status já eram transacionais nos motores.\n- Despesa com recorrência passou a nascer numa transação (antes, uma falha no meio deixava a série pela metade).\n- O cadastro de cliente segue a regra da tela: cadastro primeiro, relação e onboarding depois, sem derrubar o cadastro se esses complementos falharem.\n**Códigos de erro das escritas:** `idempotency_key_required`, `idempotency_key_reused`, `idempotency_in_progress`, `duplicate`, `possible_duplicate`, `invalid_state`, `competence_closed`, `retroactive_requires_confirmation`, `unprocessable`.",
+      "metadata": {
+        "docId": "api",
+        "titulo": "API B2C Finance V1",
+        "categoria": "api",
+        "secao": "4. Escritas controladas",
+        "fonte": "docs/API.md",
+        "atualizado_em": "2026-09-29",
+        "tipo": "conhecimento"
+      }
+    },
+    {
+      "id": "api#029",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.1 Quem está falando: identidade e delegação\n\n**Resolver quem fala:** `POST /integrations/resolve-identity`, com o scope `identities.resolve`. O corpo é só o canal e o identificador:\n| Canal | `externalIdentifier` | Exemplo |\n|---|---|---|\n| `TELEGRAM` | Telegram User ID (`message.from.id`), só dígitos. O @username é recusado (400): ele muda e não identifica ninguém. | `{ \"channel\": \"TELEGRAM\", \"externalIdentifier\": \"123456789\" }` |\n| `WHATSAPP` | Telefone como veio (a variante do nono dígito é aceita). | `{ \"channel\": \"WHATSAPP\", \"externalIdentifier\": \"+5571999990000\" }` |\n`userId`, `ownerId` ou qualquer outro campo no corpo dá 400. Quem decide o usuário é o vínculo, nunca o chamador.\n- **O que a API faz:** resolve pelo **vínculo** cadastrado em Configurações → Integrações → Canais (tabela `MessagingIdentity`, genérica por canal; `metadata` guarda só dados de exibição, como o @username).\n- **O que devolve:**\n  - `authorized: true` e `identityId`;\n  - o usuário (id, nome, papel);\n  - as permissões relevantes;\n  - `allowedScopes`, os scopes da integração ∩ o RBAC do usuário. Não existe scope por canal.\n- **Recusas:** sem vínculo, vínculo desativado ou usuário inativo dão 404 `identity_not_found`. Usuário restrito a uma agência dá 403 `agency_scope_not_supported`.\n- **Por que não devolve `ownerId`:** o dono já é o da integração (vem do token) e nunca é aceito de quem chama. Devolvê-lo só convidaria a reenviá-lo.\n**Agir em nome da pessoa:** mande `X-B2C-Identity: <identityId>` em qualquer rota. A API faz quatro coisas:",
       "metadata": {
         "docId": "api",
@@ -1281,7 +1385,7 @@
       }
     },
     {
-      "id": "api#025",
+      "id": "api#030",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.1 Quem está falando: identidade e delegação\n\n1. **Recarrega o vínculo** no workspace da integração e confere que ele e o usuário estão ativos.\n2. **Recorta os scopes** pelo RBAC do usuário (`SCOPE_REQUIRES_PERMISSIONS`, em `src/lib/api/scopes.ts`).\n   - Rota fora do que o usuário pode dá 403 `user_forbidden`.\n   - Nos relatórios, as seções que ele não vê entram em `omittedSections`.\n3. **Registra o usuário como ator** (`actorUserId`) em Atividades da IA/API, com a origem do header `X-B2C-Source` (`telegram`, `whatsapp`, `n8n`).\n4. **Recusa id inválido,** desativado ou de outro workspace (403 `invalid_identity`). Sem `identities.resolve` na integração, a resposta é 403.\n**Quem recebe relatórios e avisos:** `GET /integrations/recipients?channel=TELEGRAM&purpose=…`, também com `identities.resolve`.\n- `purpose`: `morning_report`, `evening_report` ou um aviso (`payment.received`, `receivable.overdue`, `client.renewal.upcoming`, `expense.due_soon`).\n- Devolve `today` e `timezone` (o fuso oficial da operação) e `recipients`: `identityId`, `externalIdentifier` (no Telegram, o chat privado) e `userName`.\n- Só entra quem tem a preferência **ligada** no vínculo (Configurações → Integrações → Canais → Envios; padrão desligado), com vínculo e usuário ativos e com o RBAC do conteúdo (relatório: `reports.read`; aviso: a leitura da área). Usuário restrito a uma agência fica de fora.\n- O relatório de cada pessoa é montado com `X-B2C-Identity` = o `identityId` dela, ou seja, com o RBAC dela.",
       "metadata": {
         "docId": "api",
@@ -1294,7 +1398,7 @@
       }
     },
     {
-      "id": "api#026",
+      "id": "api#031",
       "text": "[Conhecimento B2C Finance — conceito/regra, não dado atual]\nDocumento: API B2C Finance V1\nSeção: 4.2 Ações do agente com confirmação\n\nO agente (Telegram ou WhatsApp) não escreve direto. Ele propõe em `POST /agent/pending-actions`; a API monta a prévia a partir do estado atual e guarda a `PendingAction`, no canal do vínculo.\n| Canal | Como o usuário confirma | Corpo de `POST /agent/pending-actions/{id}/confirm` | `Idempotency-Key` |\n|---|---|---|---|\n| Telegram | Toque em **Confirmar** (botão com `confirm:<actionId>`) | `{ \"messageId\": \"<update_id>\", \"via\": \"button\" }` | `telegram:<update_id>:<actionId>` |\n| WhatsApp | \"SIM <código>\" | `{ \"messageId\": \"<id da mensagem>\", \"confirmationCode\": \"4821\" }` | `wa:<messageId>:<actionId>` |\n- `GET /agent/pending-actions/{id}` mostra a ação só ao usuário dela (outro usuário, vínculo ou workspace: 404); vencida aparece como `EXPIRED`. O Telegram consulta antes de confirmar ou cancelar pelo botão.\n- A confirmação por botão só vale para ação do canal TELEGRAM. O mesmo update repetido é replay; outro toque numa ação já decidida dá 409 `action_not_pending` e nunca executa de novo.\n- No Telegram, a resposta da proposta não traz o código.\n- **Limite por usuário do vínculo:** 20 propostas e 30 confirmações/cancelamentos por minuto. Acima disso, 429 `rate_limited` com `Retry-After: 60`. Soma-se ao limite por IP (120/min) do middleware.\n- **`meta.onBehalfOf.identityId`:** toda resposta de sucesso com `X-B2C-Identity` diz em nome de qual vínculo a API respondeu. Quem monta algo por pessoa, como o relatório do Telegram, deve conferir isso antes de entregar.\nA execução usa a **rota de escrita oficial**, com o RBAC do usuário do vínculo. As operações bloqueadas (excluir, reabrir competência, permissões, usuários, plano de contas) respondem 403 `operation_blocked`. Detalhes em [`docs/N8N_AGENT_WRITE_ACTIONS.md`](N8N_AGENT_WRITE_ACTIONS.md).",
       "metadata": {
         "docId": "api",
