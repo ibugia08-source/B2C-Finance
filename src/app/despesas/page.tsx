@@ -24,7 +24,6 @@ import {
   Field,
   MobileEmpty,
 } from "@/components/ui/record-card";
-import { cn } from "@/lib/utils";
 import { ExpenseDialog } from "./expense-dialog";
 import { EXPENSE_TYPE_LABEL, RECURRENCE_LABEL } from "./_meta";
 import { ExpenseActions } from "./row-actions";
@@ -115,17 +114,13 @@ export default async function DespesasPage({ searchParams }: { searchParams: Sea
       </div>
 
       {/* Abas (estilo segmented control) */}
-      <div className="mb-4 inline-flex rounded-lg border bg-muted/40 p-1 print:hidden">
+      <div className="segmented mb-4 print:hidden">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={tabHref(t.key)}
-            className={cn(
-              "inline-flex min-h-touch items-center px-4 py-1.5 text-sm font-medium rounded-md transition-colors md:min-h-0",
-              aba === t.key
-                ? "bg-background shadow-sm text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            )}
+            aria-current={aba === t.key ? "page" : undefined}
+            className="segmented-item max-md:h-9 px-4"
           >
             {t.label}
           </Link>

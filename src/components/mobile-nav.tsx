@@ -16,27 +16,37 @@ export function MobileNav({ user }: { user: UserLike }) {
 
   const itemClasses = (isActive: boolean) =>
     cn(
-      "flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-md text-[10px] font-medium transition-colors",
+      "group flex flex-1 flex-col items-center justify-center gap-1 min-h-[54px] rounded-input text-[11px] font-medium leading-none transition-colors",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+      isActive ? "text-accent-foreground" : "text-muted-foreground hover:text-foreground"
     );
 
   return (
     <nav
       data-tour="menu-mobile"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-stretch justify-around border-t bg-background/95 px-1 pt-1 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-stretch justify-around border-t border-border bg-surface/95 px-1.5 pt-1 backdrop-blur supports-[backdrop-filter]:bg-surface/85"
       style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}
     >
       {primary.map((area) => {
         const Icon = area.icon;
+        const ativa = active?.key === area.key;
         return (
           <Link
             key={area.key}
             href={area.href}
             data-tour={`mobile-${area.key}`}
-            className={itemClasses(active?.key === area.key)}
+            aria-current={ativa ? "page" : undefined}
+            className={itemClasses(ativa)}
           >
-            <Icon className="h-5 w-5" />
+            {/* Item ativo: pílula de marca suave atrás do ícone. */}
+            <span
+              className={cn(
+                "flex h-7 w-12 items-center justify-center rounded-pill transition-colors",
+                ativa ? "bg-brand-subtle" : "group-hover:bg-accent"
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden />
+            </span>
             {area.short ?? area.label}
           </Link>
         );
@@ -45,7 +55,9 @@ export function MobileNav({ user }: { user: UserLike }) {
         user={user}
         trigger={
           <button type="button" aria-label="Mais opções" data-tour="mobile-mais" className={itemClasses(false)}>
-            <Menu className="h-5 w-5" />
+            <span className="flex h-7 w-12 items-center justify-center rounded-pill transition-colors group-hover:bg-accent">
+              <Menu className="h-5 w-5" aria-hidden />
+            </span>
             Mais
           </button>
         }

@@ -30,7 +30,7 @@ export function MetricHelp({ title, text }: { title: string; text: string }) {
       <button
         type="button"
         aria-label={`O que é ${title}`}
-        className="text-muted-foreground/60 hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
+        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-faint transition-colors duration-fast hover:bg-surface-soft hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
@@ -41,7 +41,7 @@ export function MetricHelp({ title, text }: { title: string; text: string }) {
       {open && (
         <span
           role="tooltip"
-          className="absolute right-0 top-6 z-30 w-56 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-3 text-left shadow-lg"
+          className="absolute right-0 top-7 z-30 w-60 max-w-[calc(100vw-2rem)] rounded-card border bg-popover p-3 text-left elev-3"
           onClick={(e) => e.stopPropagation()}
         >
           <span className="block text-xs font-semibold text-foreground mb-1">{title}</span>

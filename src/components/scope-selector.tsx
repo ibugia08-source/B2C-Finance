@@ -31,13 +31,13 @@ export function ScopeSelector({ options }: { options: ScopeOptions }) {
   }
 
   return (
-    <div className="relative inline-flex h-9 items-center gap-1.5 rounded-input border bg-background pl-2.5 pr-1">
+    <div className="relative inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface pl-2.5 pr-1 shadow-[0_1px_2px_hsl(215_40%_20%/0.04)]">
       <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       <Select
         aria-label="Escopo"
         value={atual}
         onChange={(e) => escolher(e.target.value)}
-        className="h-7 w-[150px] rounded-cell border-0 bg-transparent px-1 text-body font-medium focus-visible:ring-1 focus-visible:ring-offset-0"
+        className="h-7 w-[150px] rounded-cell border-0 bg-transparent px-1 text-body font-medium shadow-none max-md:min-h-0 hover:border-0 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-0"
       >
         <option value="">Todas</option>
         {options.entities.length > 1 && (

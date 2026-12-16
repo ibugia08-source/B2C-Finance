@@ -129,7 +129,7 @@ export default async function ComparativoPage({
         </CardContent>
       </Card>
 
-      <h2 className="mb-2 mt-6 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-2 mt-6 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Leitura da carteira
       </h2>
       <Card>

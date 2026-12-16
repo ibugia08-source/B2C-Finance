@@ -19,7 +19,7 @@ export function AppearanceCard() {
       <CardContent className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
           <div>
-            <p className="text-caption uppercase tracking-[0.14em] text-muted-foreground font-medium">
+            <p className="text-caption uppercase tracking-[0.04em] text-muted-foreground font-medium">
               Aparência
             </p>
             <p className="mt-1 text-body text-muted-foreground">

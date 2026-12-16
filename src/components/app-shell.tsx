@@ -6,6 +6,7 @@ import { MobileHeader } from "./mobile-header";
 import { MobileMenu } from "./mobile-menu";
 import { MobileNav } from "./mobile-nav";
 import { SiteHeader } from "./site-header";
+import { AppSidebar } from "./app-sidebar";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { GlobalShortcuts } from "./global-shortcuts";
@@ -23,8 +24,8 @@ const NO_SHELL = ["/login", "/f"];
 const SUFIXO_DOCUMENTO = "/pdf";
 
 /**
- * CASCA DO B2C FINANCE: barra global (SiteHeader) + conteúdo + navegação
- * mobile. No mobile: linha de título com hambúrguer (gaveta) + a mesma
+ * CASCA DO B2C FINANCE: sidebar lateral no desktop (AppSidebar, lg+) +
+ * barra de contexto (SiteHeader) + conteúdo + navegação mobile. No mobile: linha de título com hambúrguer (gaveta) + a mesma
  * subnav + barra inferior de espaços.
  *
  * A casca também hospeda os três serviços globais do F1.14 — paleta de
@@ -52,11 +53,17 @@ export function AppShell({
   if (bare) return <>{children}</>;
 
   return (
-    <div className="app-shell flex min-h-screen flex-col">
+    <div className="app-shell flex min-h-screen flex-col lg:pl-sidebar print:pl-0">
+      {/* Desktop (lg+): sidebar lateral fixa com os espaços de trabalho.
+          useSearchParams (preserva ?mes=) exige Suspense em prerender. */}
+      <Suspense fallback={null}>
+        <AppSidebar user={user} />
+      </Suspense>
+
       {/* print:hidden — barra de busca e menu não vão para o papel. O
           seletor genérico de @media print não pode mirar `header`: o
           cabeçalho corrido da Fotografia do mês também é um. */}
-      <header className="sticky top-0 z-40 border-b bg-surface print:hidden">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/80 print:hidden">
         {/* Sem `title`: o cabeçalho mobile assina com a marca compacta. */}
         <MobileHeader
           user={user}
@@ -67,7 +74,7 @@ export function AppShell({
                 <button
                   type="button"
                   aria-label="Abrir menu"
-                  className="flex h-10 w-10 min-h-touch items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex h-10 w-10 items-center justify-center rounded-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Menu className="h-5 w-5" />
                 </button>
@@ -84,7 +91,7 @@ export function AppShell({
       <main
         key={path}
         // pb-24 no mobile abre espaço para a tab bar inferior.
-        className="page-enter w-full min-w-0 flex-1 p-3 pb-24 sm:p-4 md:p-5 md:pb-6 lg:p-6"
+        className="page-enter w-full min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-5 md:px-6 md:pb-8 md:pt-6 lg:px-8 lg:pt-7"
       >
         <div className="mx-auto w-full max-w-content">{children}</div>
       </main>

@@ -72,7 +72,7 @@ function GroupHeader({ label }: { label: string }) {
     <tr>
       <td
         colSpan={14}
-        className="sticky left-0 bg-primary/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary"
+        className="sticky left-0 bg-primary/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-primary"
       >
         {label}
       </td>
@@ -183,13 +183,13 @@ export function AnnualTable({ panel }: { panel: AnnualPanel }) {
           <table className="w-full caption-bottom text-sm">
             <thead className="sticky top-0 z-20 bg-muted/60 backdrop-blur">
               <tr className="border-b">
-                <th className="sticky left-0 z-30 bg-muted px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-r">
+                <th className="sticky left-0 z-30 bg-muted px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground border-r">
                   Indicador
                 </th>
                 {MONTHS_PT_SHORT.map((m, i) => (
                   <th
                     key={m}
-                    className="px-2.5 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                    className="px-2.5 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground"
                   >
                     {/* Máquina do tempo: o mês abre a Gestão daquele mês. */}
                     <Link
@@ -201,7 +201,7 @@ export function AnnualTable({ panel }: { panel: AnnualPanel }) {
                     </Link>
                   </th>
                 ))}
-                <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted">
+                <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground bg-muted">
                   Acumulado
                 </th>
               </tr>

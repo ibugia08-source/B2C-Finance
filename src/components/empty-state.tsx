@@ -45,7 +45,7 @@ export function EmptyState({
   const Ilustra = Icon ?? p?.icon;
 
   return (
-    <div className={cn("py-12 px-6 text-center", className)}>
+    <div className={cn("px-6 py-12 text-center", className)}>
       {ilustracao ? (
         <BrandIllustration
           name={ilustracao}
@@ -53,13 +53,13 @@ export function EmptyState({
           className="mx-auto mb-4"
         />
       ) : Ilustra ? (
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted">
-          <Ilustra className="h-5 w-5 text-muted-foreground" />
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-border-soft bg-surface-soft">
+          <Ilustra className="h-5 w-5 text-muted-foreground" aria-hidden />
         </div>
       ) : null}
-      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="text-body font-semibold text-foreground">{title}</p>
       {(description ?? p?.descricao) && (
-        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+        <p className="mx-auto mt-1 max-w-md text-dense text-muted-foreground">
           {description ?? p?.descricao}
         </p>
       )}
@@ -69,7 +69,7 @@ export function EmptyState({
         <div className="mt-4 flex justify-center">
           <Link
             href={p.href}
-            className="inline-flex h-9 items-center gap-1.5 rounded-input bg-brand px-3.5 text-sm font-medium text-brand-foreground transition-colors duration-fast hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="inline-flex h-9 items-center gap-1.5 rounded-input bg-brand px-3.5 text-body font-medium text-brand-foreground transition-colors duration-fast hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {p.cta}
             <ArrowRight className="h-3.5 w-3.5" />

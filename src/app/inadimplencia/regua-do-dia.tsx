@@ -199,7 +199,7 @@ export function ReguaDoDia({
   return (
     <section className="mb-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
           Régua de cobrança de hoje
         </h2>
         <span className="text-dense tabular-nums text-muted-foreground">
@@ -384,7 +384,7 @@ export function ReguaDoDia({
       {suprimidas.length > 0 ? (
         <Card className="mt-3">
           <CardContent className="p-3.5">
-            <p className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Fora da régua hoje
             </p>
             <ul className="space-y-1.5">

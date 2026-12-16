@@ -44,7 +44,7 @@ export function ThemeToggle({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-lg border bg-card/60 p-0.5",
+        "inline-flex items-center gap-0.5 rounded-input border border-border-soft bg-muted p-0.5",
         orientation === "vertical" && "flex-col",
         className
       )}
@@ -63,10 +63,10 @@ export function ThemeToggle({
             aria-pressed={active}
             onClick={() => choose(o.key)}
             className={cn(
-              "h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors",
+              "inline-flex h-7 w-7 items-center justify-center rounded-[6px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                ? "bg-surface text-foreground shadow-[0_1px_2px_hsl(215_40%_20%/0.1)] dark:bg-surface-raised"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Icon className="h-3.5 w-3.5" />

@@ -17,7 +17,6 @@ import {
   CYCLE_STATUS_LABEL,
 } from "@/lib/services/receivables-cycle";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { HandCoins } from "lucide-react";
@@ -1039,15 +1038,13 @@ async function RecebimentosPageInner({
           <Link
             key={c.label}
             href={chipHref({ st: c.st })}
-            // Alvo de toque ≥ 44px no celular sem engordar o chip visível.
-            className="inline-flex min-h-touch items-center md:min-h-0"
+            aria-current={stFilter === c.st ? "true" : undefined}
+            className="chip"
           >
-            <Badge variant={stFilter === c.st ? "default" : "outline"}>
-              {c.label}
-              {c.value != null && (
-                <span className="ml-1.5 font-normal opacity-75 tabular-nums">{c.value}</span>
-              )}
-            </Badge>
+            {c.label}
+            {c.value != null && (
+              <span className="num font-normal opacity-80">{c.value}</span>
+            )}
           </Link>
         ))}
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />

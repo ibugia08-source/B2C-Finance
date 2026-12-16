@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
  * são configurações desta função, não implementações paralelas.
  *
  * O que a spec exige e está aqui:
- *  · valor em mono tabular, nunca quebrando no meio (02 §7.2);
+ *  · valor na sans com dígitos tabulares, nunca quebrando no meio
+ *    (refino dez/2026 — antes era mono; o alinhamento é o mesmo);
  *  · negativo com SINAL DE MENOS e cor semântica, jamais parênteses;
  *  · selo de base temporal ao lado de todo dinheiro (Competência|Caixa|Fotografia);
  *  · sparkline de 12 meses: 1.5px, sem eixos, área 8%, ponto final marcado (§7.4);
@@ -46,13 +47,13 @@ function toneClass(tone: MetricTone): string {
   switch (tone) {
     case "pos":
     case "positive":
-      return "text-success";
+      return "text-success-ink";
     case "neg":
     case "negative":
-      return "text-destructive";
+      return "text-danger-ink";
     case "warn":
     case "warning":
-      return "text-warning";
+      return "text-warning-ink";
     default:
       return "text-foreground";
   }
@@ -94,13 +95,15 @@ export type MetricCardProps = {
   className?: string;
 };
 
+// Hierarquia (refino dez/2026): rótulo 13px médio → valor grande → meta
+// 12px discreta. Padding uniforme por tamanho.
 const VALUE_SIZE = {
-  sm: "text-emphasis",
-  md: "text-xl xl:text-2xl",
-  lg: "text-value",
+  sm: "text-emphasis font-semibold",
+  md: "text-[22px] leading-[28px] xl:text-kpi",
+  lg: "text-kpi xl:text-value",
 } as const;
 
-const PAD = { sm: "px-3 py-2.5", md: "p-4", lg: "p-5" } as const;
+const PAD = { sm: "px-3.5 py-3", md: "p-4 md:p-5", lg: "p-5 md:p-6" } as const;
 
 export function MetricCard({
   title,
@@ -134,15 +137,17 @@ export function MetricCard({
       <div className="flex items-start justify-between gap-2">
         <p
           className={cn(
-            "min-w-0 truncate font-medium uppercase text-muted-foreground",
-            size === "sm" ? "text-[11px] tracking-wide" : "text-caption tracking-[0.12em]"
+            "min-w-0 truncate font-medium text-muted-foreground",
+            size === "sm" ? "text-caption" : "text-label"
           )}
           title={title}
         >
           {title}
         </p>
         {(help || metrica) && (
-          <span className="relative z-10 flex shrink-0 items-center gap-0.5">
+          // Ajuda discreta: meio-tom até o card receber hover/foco (sempre
+          // visível no toque, onde não existe hover).
+          <span className="relative z-10 -mr-1 -mt-1 flex shrink-0 items-center opacity-70 transition-opacity duration-fast group-hover/metric:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             {help && <MetricHelp title={title} text={help} />}
             {metrica && <MetricExplainer metrica={metrica} composicao={composicao} />}
           </span>
@@ -152,7 +157,7 @@ export function MetricCard({
       <p
         className={cn(
           // Nunca quebrar no meio de um número ("R$ 84.911 / ,00").
-          "stat-number mt-1.5 whitespace-nowrap font-semibold",
+          "stat-number mt-2 whitespace-nowrap font-semibold tracking-[-0.025em]",
           VALUE_SIZE[size],
           empty ? "text-muted-foreground" : toneClass(tone)
         )}
@@ -165,7 +170,7 @@ export function MetricCard({
       {delta !== undefined && !empty ? (
         <DeltaLine delta={delta} goodWhenUp={goodWhenUp} compact={size === "sm"} />
       ) : shownHint ? (
-        <p className="mt-1 truncate text-caption text-muted-foreground" title={shownHint}>
+        <p className="mt-1.5 truncate text-caption text-muted-foreground" title={shownHint}>
           {shownHint}
         </p>
       ) : null}
@@ -177,12 +182,12 @@ export function MetricCard({
   );
 
   const shell = cn(
-    "flex h-full flex-col rounded-card border bg-card text-left elev-1",
+    "group/metric flex h-full flex-col rounded-card border border-border bg-card text-left elev-1",
     PAD[size],
     className
   );
   const interactive =
-    "transition-shadow duration-fast ease-out hover:elev-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+    "transition-[box-shadow,border-color] duration-fast ease-out hover:elev-2 hover:border-input/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
   // Detalhe em modal tem prioridade: mantém o contexto e o período filtrado.
   //
@@ -253,7 +258,7 @@ export function MetricCard({
 /** Selo de base temporal — 02 §5.5: todo dinheiro diz de que base veio. */
 function BasisBadge({ basis }: { basis: TemporalBasis }) {
   return (
-    <span className="mt-1.5 inline-flex w-fit items-center rounded-pill border border-border-soft bg-surface-soft px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+    <span className="mt-2 inline-flex w-fit items-center rounded-pill bg-muted px-2 py-px text-micro font-medium text-muted-foreground">
       {BASIS_LABEL[basis]}
     </span>
   );
@@ -270,19 +275,19 @@ function DeltaLine({
   compact?: boolean;
 }) {
   if (!delta || !delta.hasBase || delta.pct == null) {
-    return <p className="mt-1 text-caption text-muted-foreground">Sem base anterior</p>;
+    return <p className="mt-1.5 text-caption text-muted-foreground">Sem base anterior</p>;
   }
   const up = delta.pct >= 0;
   const good = goodWhenUp ? up : !up;
   const color =
-    delta.pct === 0 ? "text-muted-foreground" : good ? "text-success" : "text-destructive";
+    delta.pct === 0 ? "text-muted-foreground" : good ? "text-success-ink" : "text-danger-ink";
   const Icon = delta.pct === 0 ? Minus : up ? ArrowUpRight : ArrowDownRight;
   return (
-    <p className={cn("mt-1 flex items-center gap-1 text-caption", color)}>
+    <p className={cn("mt-1.5 flex items-center gap-1 text-caption font-medium", color)}>
       <Icon className="h-3 w-3 shrink-0" aria-hidden />
       {up ? "+" : "−"}
       {Math.abs(delta.pct * 100).toFixed(0)}%
-      {!compact && <span className="text-muted-foreground">vs. período anterior</span>}
+      {!compact && <span className="font-normal text-muted-foreground">vs. período anterior</span>}
     </p>
   );
 }

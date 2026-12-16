@@ -277,7 +277,7 @@ export function ClientsPanel({
                   onChange={toggleAll}
                 />
               </TableHead>
-              <TableHead>Cliente</TableHead>
+              <TableHead className="min-w-[220px]">Cliente</TableHead>
               {cols.map((c) => (
                 <TableHead key={c.key} className={c.thClass}>
                   {c.header}
@@ -353,7 +353,7 @@ export function ClientsPanel({
                       checked={selected.has(c.id)}
                       onChange={() => toggleOne(c.id)}
                     />
-                    <Link href={`/clientes/${c.id}`} className="hover:underline">
+                    <Link href={`/clientes/${c.id}`} className="font-medium text-foreground hover:text-accent-foreground hover:underline">
                       {c.name}
                     </Link>
                     {c.archivedAt && (

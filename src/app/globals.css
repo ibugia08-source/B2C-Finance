@@ -73,17 +73,20 @@
     /* ============ 3. TOKENS SEMÂNTICOS — TEMA CLARO ============ */
 
     /* Superfícies */
-    --canvas: 214 54% 97%;
+    /* Refino dez/2026: papel levemente FRIO e mais neutro (#F5F7FA) —
+       o #F5F8FC antigo puxava para o azul e deixava cards brancos sem
+       recorte. Cards continuam brancos; a separação vem da borda sutil. */
+    --canvas: 216 33% 97%;
     --surface: 0 0% 100%;
     --surface-raised: 0 0% 100%;
-    --surface-sunken: 215 46% 94%;
+    --surface-sunken: 216 28% 94.5%;
 
     /* Traços — `input` é o traço de CONTROLE (campo, botão de contorno):
        #73869F dá 3,9:1 sobre branco, o piso de 1.4.11 para componente.
        `border`/`border-soft` são divisórias e podem ser mais leves. */
-    --border: 214 30% 87%;
-    --border-soft: 215 38% 92%;
-    --input: 214 19% 54%;
+    --border: 216 24% 89%;
+    --border-soft: 216 28% 93.5%;
+    --input: 214 18% 58%;      /* 3,2:1 sobre branco — ainda ≥ 3:1 (1.4.11) */
 
     /* Tinta — os três passam AA sobre canvas e surface */
     --text: 212 55% 17%;
@@ -150,25 +153,28 @@
     --primary-foreground: var(--brand-foreground);
     --primary-active: var(--brand-active);
     --primary-disabled: 214 25% 80%;
-    --secondary: 215 40% 95%;
+    --secondary: 216 30% 95.5%;
     --secondary-foreground: var(--text);
-    --muted: 215 40% 95%;
+    --muted: 216 30% 95.5%;
     --muted-foreground: var(--text-muted);
-    --accent: 215 76% 95%;              /* superfície de hover (shadcn) */
+    --accent: 216 40% 95.5%;            /* superfície de hover (shadcn): neutra-fria, não azul */
     --accent-foreground: 214 78% 33%;
     --destructive: var(--danger);
     --destructive-foreground: var(--danger-foreground);
-    --surface-soft: 215 40% 96%;
-    --surface-strong: 214 32% 92%;
+    --surface-soft: 216 30% 97.5%;
+    --surface-strong: 216 26% 92.5%;
 
     /* ============ 4. FORMA ============ */
-    --radius-pill: 9999px;      /* botões, badges */
-    --radius-cell: 0.5rem;      /* 8px  — células editáveis */
-    --radius-input: 0.75rem;    /* 12px — inputs */
-    --radius-card: 1rem;        /* 16px — cards */
-    --radius-modal: 1.5rem;     /* 24px — modais */
-    --radius-panel: 1.5rem;     /* 24px — painéis ilustrados da marca */
-    --radius: 0.75rem;          /* base shadcn: lg=12 · md=10 · sm=8 */
+    /* Refino dez/2026: escala mais contida e sistêmica. Controles (botão,
+       campo, select) em 8px; cards em 12px; modais em 16px. Pill fica para
+       badge, chip e controle segmentado. */
+    --radius-pill: 9999px;      /* badges, chips, segmentados */
+    --radius-cell: 0.375rem;    /* 6px  — células editáveis */
+    --radius-input: 0.5rem;     /* 8px  — botões, inputs, selects */
+    --radius-card: 0.75rem;     /* 12px — cards, tabelas */
+    --radius-modal: 1rem;       /* 16px — modais */
+    --radius-panel: 1.25rem;    /* 20px — painéis ilustrados da marca */
+    --radius: 0.625rem;         /* base shadcn: lg=10 · md=8 · sm=6 */
 
     /* ============ 5. MOVIMENTO ============ */
     --dur-instant: 80ms;   /* hover, foco, press */
@@ -191,8 +197,8 @@
     --surface-raised: 214 54% 20%;
     --surface-sunken: 214 60% 8%;
 
-    --border: 214 24% 26%;
-    --border-soft: 214 30% 20%;
+    --border: 214 26% 23%;
+    --border-soft: 214 32% 18.5%;
     --input: 214 23% 53%;
 
     --text: 218 73% 97%;
@@ -234,9 +240,9 @@
     --chart-grid: 214 24% 27%;
 
     --primary-disabled: 214 20% 34%;
-    --secondary: 214 45% 19%;
-    --muted: 214 45% 19%;
-    --accent: 214 54% 22%;
+    --secondary: 214 45% 18.5%;
+    --muted: 214 45% 18.5%;
+    --accent: 214 48% 20%;
     --accent-foreground: 215 100% 82%;
     --surface-soft: 213 55% 14%;
     --surface-strong: 214 50% 21%;
@@ -256,9 +262,22 @@
       "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    /* Geist: "ss01" não — mantemos as formas padrão; só ligaturas comuns e
+       kerning. Números proporcionais no texto corrido; tabelas e valores
+       ligam `tabular-nums` (ver .num / .stat-number / td). */
+    font-feature-settings: "kern", "liga", "calt";
+    font-size: 14px;
+    line-height: 20px;
   }
-  /* Título de página: peso 600 e tracking -0.02em; NUNCA 700+. */
-  h1, h2, h3, h4 { letter-spacing: -0.02em; font-weight: 600; }
+  /* Títulos: peso 600 e tracking levemente negativo; NUNCA 700+. */
+  h1, h2, h3, h4 { letter-spacing: -0.015em; font-weight: 600; }
+  /* Toda célula de tabela e todo campo numérico alinha dígitos. */
+  td, th, input[type="number"], input[inputmode="decimal"], input[inputmode="numeric"] {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Código e IDs: mono, um passo menor que o texto em volta. */
+  code, kbd, samp { font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
   ::selection { background: hsl(var(--brand) / 0.22); }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -273,14 +292,115 @@
 }
 
 @layer components {
-  /* TODO número financeiro usa a mono tabular — dígitos de largura fixa
-     é o que deixa uma coluna de valores comparável a olho. */
+  /* VALOR FINANCEIRO (refino dez/2026): a MESMA sans da interface com
+     dígitos tabulares. Largura fixa por dígito mantém a coluna comparável a
+     olho — o que antes exigia a mono — sem a cara de terminal. */
   .stat-number {
-    font-family: var(--font-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "kern", "tnum";
     letter-spacing: -0.01em;
   }
+  /* Número em texto/célula: só o alinhamento tabular, sem mudar o peso. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "kern", "tnum";
+  }
+
+  /* ---------- ESCALA TIPOGRÁFICA (refino dez/2026) ----------
+     Uma escala só, aplicada pelos componentes compartilhados:
+       .t-page     título de página      24/32 · 600 (22/28 no celular)
+       .t-section  título de seção       16/24 · 600
+       .t-label    rótulo de card/campo  13/18 · 500 · sentence case
+       .t-overline sobretítulo de grupo  11/16 · 600 · caixa alta LEVE
+       .t-caption  legenda / meta        12/16 · 400
+       .t-kpi      número grande de KPI  28/34 · 600 · tabular            */
+  .t-page { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.02em; }
+  @media (min-width: 640px) { .t-page { font-size: 24px; line-height: 32px; } }
+  .t-section { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  .t-label { font-size: 13px; line-height: 18px; font-weight: 500; color: hsl(var(--text-muted)); }
+  .t-overline {
+    font-size: 11px; line-height: 16px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    color: hsl(var(--text-muted));
+  }
+  .t-caption { font-size: 12px; line-height: 16px; color: hsl(var(--text-muted)); }
+  .t-kpi {
+    font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums; font-feature-settings: "kern", "tnum";
+  }
+  @media (min-width: 1280px) { .t-kpi { font-size: 28px; line-height: 34px; } }
+
+  /* ---------- CHIP / FILTRO ----------
+     Pílula de filtro e âncora de seção. Ativo = fundo de marca suave com
+     tinta de marca (não o azul sólido, que gritava ao lado dos botões). */
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.375rem;
+    height: 2rem; padding: 0 0.75rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--surface));
+    color: hsl(var(--text-muted));
+    font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+  }
+  .chip:hover { color: hsl(var(--text)); border-color: hsl(var(--input) / 0.6); background: hsl(var(--surface-soft)); }
+  .chip:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)); }
+  .chip[data-active="true"], .chip[aria-current="true"], .chip[aria-current="page"], .chip[aria-pressed="true"] {
+    background: hsl(var(--brand-subtle));
+    border-color: hsl(var(--brand) / 0.35);
+    color: hsl(var(--accent-foreground));
+  }
+  .chip-count {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.25rem; height: 1.125rem; padding: 0 0.375rem;
+    border-radius: var(--radius-pill);
+    background: hsl(var(--muted)); color: hsl(var(--text-muted));
+    font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .chip[data-active="true"] .chip-count, .chip[aria-current="page"] .chip-count, .chip[aria-current="true"] .chip-count { background: hsl(var(--surface)); color: hsl(var(--accent-foreground)); }
+
+  /* ---------- CONTROLE SEGMENTADO ----------
+     Trilho cinza com o item ativo "levantado" em branco. Serve para
+     abas, alternâncias de visão e filtros mutuamente exclusivos. */
+  .segmented {
+    display: inline-flex; align-items: center; gap: 0.125rem; padding: 0.1875rem;
+    border-radius: var(--radius-input);
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border-soft));
+  }
+  .segmented-item {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+    height: 1.875rem; padding: 0 0.75rem;
+    border-radius: calc(var(--radius-input) - 2px);
+    color: hsl(var(--text-muted));
+    font-size: 13px; font-weight: 500; white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+  }
+  .segmented-item:hover { color: hsl(var(--text)); }
+  .segmented-item:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
+  .segmented-item[data-state="active"], .segmented-item[aria-pressed="true"],
+  .segmented-item[aria-selected="true"], .segmented-item[aria-current="page"], .segmented-item[data-active="true"] {
+    background: hsl(var(--surface));
+    color: hsl(var(--text));
+    box-shadow: 0 1px 2px hsl(215 40% 20% / 0.08), 0 0 0 1px hsl(var(--border-soft));
+  }
+  .dark .segmented-item[data-state="active"], .dark .segmented-item[aria-pressed="true"],
+  .dark .segmented-item[aria-selected="true"], .dark .segmented-item[aria-current="page"], .dark .segmented-item[data-active="true"] {
+    background: hsl(var(--surface-raised));
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.06);
+  }
+
+  /* ---------- SKELETON ---------- */
+  .skeleton {
+    border-radius: var(--radius-cell);
+    background: linear-gradient(90deg, hsl(var(--muted)) 0%, hsl(var(--surface-strong)) 50%, hsl(var(--muted)) 100%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
   /* Superfície de trabalho: canvas neutro e chapado, zero ornamento. */
   .app-shell { background: hsl(var(--canvas)); }
 
@@ -298,8 +418,8 @@
 @layer utilities {
   /* ELEVAÇÃO EM 4 NÍVEIS: borda + sombra mínima. Nível 0 é chapado
      (tabelas) e por isso não tem classe. */
-  .elev-1 { box-shadow: 0 1px 2px hsl(212 55% 17% / 0.06); }
-  .elev-2 { box-shadow: 0 4px 12px -2px hsl(212 55% 17% / 0.10), 0 2px 4px -2px hsl(212 55% 17% / 0.06); }
+  .elev-1 { box-shadow: 0 1px 2px hsl(215 40% 20% / 0.04), 0 1px 1px hsl(215 40% 20% / 0.02); }
+  .elev-2 { box-shadow: 0 6px 16px -4px hsl(215 40% 20% / 0.08), 0 2px 4px -2px hsl(215 40% 20% / 0.05); }
   .elev-3 { box-shadow: 0 24px 48px -12px hsl(212 55% 17% / 0.18), 0 8px 16px -8px hsl(212 55% 17% / 0.10); }
   /* No escuro a sombra não se enxerga: a elevação vem da borda clara. */
   .dark .elev-1 { box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.04); }
@@ -308,7 +428,7 @@
 
   /* Aliases do legado — mesmos níveis, nomes antigos. @apply não serve
      aqui: elev-* é CSS puro, não utilitário gerado pelo Tailwind. */
-  .shadow-soft { box-shadow: 0 1px 2px hsl(212 55% 17% / 0.06); }
+  .shadow-soft { box-shadow: 0 1px 2px hsl(215 40% 20% / 0.04), 0 1px 1px hsl(215 40% 20% / 0.02); }
   .shadow-modal { box-shadow: 0 24px 48px -12px hsl(212 55% 17% / 0.18), 0 8px 16px -8px hsl(212 55% 17% / 0.10); }
   .dark .shadow-soft { box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.04); }
   .dark .shadow-modal { box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.08), 0 28px 56px -16px hsl(0 0% 0% / 0.75); }
@@ -356,13 +476,13 @@
     --surface-sunken: 214 54% 97%;
     --surface-soft: 0 0% 100%;
     --surface-strong: 214 32% 92%;
-    --secondary: 215 40% 95%;
-    --muted: 215 40% 95%;
-    --accent: 215 76% 95%;
+    --secondary: 216 30% 95.5%;
+    --muted: 216 30% 95.5%;
+    --accent: 216 40% 95.5%;
     --accent-foreground: 214 78% 33%;
-    --border: 214 30% 87%;
-    --border-soft: 215 38% 92%;
-    --input: 214 19% 54%;
+    --border: 216 24% 89%;
+    --border-soft: 216 28% 93.5%;
+    --input: 214 18% 58%;
     --text: 212 55% 17%;
     --text-muted: 213 18% 44%;
     --text-faint: 213 17% 52%;

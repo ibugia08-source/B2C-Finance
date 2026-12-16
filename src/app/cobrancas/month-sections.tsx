@@ -84,20 +84,12 @@ export function SectionNav({
   return (
     <nav
       aria-label="Seções do mês"
-      className="mb-4 flex flex-wrap items-center gap-1.5 print:hidden"
+      className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1 print:hidden sm:flex-wrap sm:overflow-visible sm:pb-0"
     >
       {items.map((it) => (
-        <a
-          key={it.href}
-          href={it.href}
-          className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/40"
-        >
+        <a key={it.href} href={it.href} className="chip shrink-0">
           {it.label}
-          {it.count != null && (
-            <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
-              {it.count}
-            </span>
-          )}
+          {it.count != null && <span className="chip-count">{it.count}</span>}
         </a>
       ))}
     </nav>

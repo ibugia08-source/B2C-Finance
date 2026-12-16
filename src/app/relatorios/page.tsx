@@ -36,7 +36,7 @@ export default async function RelatoriosPage({
       />
       {temListas ? (
         <section className="mb-6">
-          <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
             Listas do mês
           </h2>
           <ListasDoMes
@@ -48,7 +48,7 @@ export default async function RelatoriosPage({
           />
         </section>
       ) : null}
-      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Todos os relatórios
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

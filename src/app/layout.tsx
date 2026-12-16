@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -8,22 +8,30 @@ import { getScopeOptions } from "@/lib/services/org-scope";
 import { estadoDosModulos } from "@/lib/modulos-server";
 import { demoAcessoHabilitado } from "@/lib/auth/demo-access";
 
-// Fontes auto-hospedadas via next/font: sem @import bloqueante, sem FOUT.
-// 02 §7.2 fixa duas famílias e só duas: Inter na interface e JetBrains Mono
-// tabular em TODO número financeiro — dígitos de largura fixa é o que torna
-// uma coluna de valores comparável a olho nu. `--font-display` continua
-// existindo como alias da Inter para não quebrar os usos legados.
-const bodyFont = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Fontes auto-hospedadas via next/font/local (CSP: font-src 'self'), a
+// partir do pacote npm "geist" — sem CDN, sem @import bloqueante.
+//
+// Refino visual (dez/2026): a interface passa a usar a Geist Sans, inclusive
+// nos valores em R$. O alinhamento de colunas vem de `tabular-nums` (a Geist
+// tem o recurso OpenType `tnum`), não mais de uma fonte mono: os números
+// ficam leves e legíveis, e continuam com dígitos de largura fixa. A Geist
+// Mono fica só para códigos, IDs e atalhos de teclado. `--font-display`
+// continua existindo como alias da sans (tailwind.config.ts).
+const bodyFont = localFont({
+  src: "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
   variable: "--font-sans",
+  weight: "100 900",
   display: "swap",
+  fallback: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
+  adjustFontFallback: "Arial",
 });
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const mono = localFont({
+  src: "../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
   variable: "--font-mono",
+  weight: "100 900",
   display: "swap",
+  fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+  adjustFontFallback: false,
 });
 
 /**
@@ -89,9 +97,9 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: "cover",
-  // Barra do navegador no mesmo papel da tela: #F5F8FC / #0B192B.
+  // Barra do navegador no mesmo papel da tela: #F5F7FA / #0B192B.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F5F8FC" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F7FA" },
     { media: "(prefers-color-scheme: dark)", color: "#0B192B" },
   ],
 };

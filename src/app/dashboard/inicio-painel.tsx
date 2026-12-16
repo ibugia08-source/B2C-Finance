@@ -27,8 +27,8 @@ function Bloco({ titulo, base, children, className }: {
     <Card className={cn("h-full", className)}>
       <CardContent className="flex h-full flex-col gap-2 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-caption font-semibold uppercase tracking-[0.12em] text-muted-foreground">{titulo}</h3>
-          {base ? <span className="text-caption text-muted-foreground">{base}</span> : null}
+          <h3 className="text-label font-medium text-muted-foreground">{titulo}</h3>
+          {base ? <span className="text-right text-caption text-muted-foreground">{base}</span> : null}
         </div>
         {children}
       </CardContent>
@@ -48,7 +48,7 @@ function Numero({ href, valor, rotulo, tom }: {
       <span className="min-w-0">
         <span
           className={cn(
-            "stat-number block text-2xl font-semibold",
+            "stat-number block text-kpi font-semibold",
             tom === "pos" && "text-success",
             tom === "neg" && "text-destructive",
             tom === "warn" && "text-warning-ink"
@@ -107,7 +107,7 @@ export function InicioPainel({ d }: { d: Inicio }) {
 
   return (
     <section aria-label="Resumo do dia" className="mb-6 space-y-3">
-      <h2 className="text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="t-overline">
         Hoje · {formatDateBR(d.hoje)} · mês de {rotuloMes}
       </h2>
 

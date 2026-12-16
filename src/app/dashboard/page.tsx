@@ -262,7 +262,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           Os blocos de análise (com o filtro de período) seguem abaixo. */}
       <InicioPainel d={inicio} />
 
-      <h2 className="mb-3 mt-8 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-3 mt-8 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Análise do período
       </h2>
 
@@ -284,7 +284,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           esperado" e "Renovações esperadas" moram nos Indicadores do mês
           (decisão do dono, 25/09/2026). */}
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
           Decidir · {periodLabel(period)}
         </h2>
         {/* 02 §5.1: "Cabeçalho explicita o modo temporal". O painel mistura
@@ -449,7 +449,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           "Esperado × Recebido × Despesas" e o Resumo do mês; entraram a
           evolução de MRR × TCV (3/6/12 meses) e, ao longo do ano, clientes
           ativos, churn (com R$ perdido no tooltip) e ticket médio. */}
-      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Entender · {selectedYear}
       </h2>
       <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -524,7 +524,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           Resultado. Antes desta tarefa os dois apareciam de novo aqui, o
           que é exatamente o "mesmo número com dois rótulos" que §5.5
           proíbe. */}
-      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Indicadores do mês
       </h2>
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -651,7 +651,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           </div>
 
           {/* ===== Análises complementares ===== */}
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-3">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-3">
             Análises complementares · {periodLabel(period)}
           </h2>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

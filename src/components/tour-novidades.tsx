@@ -203,7 +203,7 @@ export function TourNovidades({ userId }: { userId?: string | null }) {
             <Sparkles className="h-4 w-4" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-caption font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <p className="text-caption font-medium uppercase tracking-[0.04em] text-muted-foreground">
               O que mudou · <span aria-label={`Passo ${estado.passo + 1} de ${total}`}>{rotuloPasso(estado.passo, total)}</span>
             </p>
             <h2 id={tituloId} className="mt-0.5 text-body font-semibold">

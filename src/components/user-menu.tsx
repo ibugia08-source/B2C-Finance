@@ -30,7 +30,7 @@ export function UserMenu({
       <div className="flex items-center gap-1.5">
         <div
           title={`${user.name} · ${user.email}`}
-          className="h-8 w-8 shrink-0 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-caption font-semibold text-accent-foreground"
         >
           {initials || "U"}
         </div>
@@ -38,7 +38,7 @@ export function UserMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 min-h-0 min-w-0 shrink-0"
+          className="h-8 w-8 shrink-0 max-md:min-h-0 max-md:min-w-0"
           title="Ver novidades"
           aria-label="Ver novidades"
           onClick={abrirTourNovidades}
@@ -49,7 +49,7 @@ export function UserMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 min-h-0 min-w-0 shrink-0"
+          className="h-8 w-8 shrink-0 max-md:min-h-0 max-md:min-w-0"
           title="Sair"
           aria-label="Sair"
           disabled={pending}

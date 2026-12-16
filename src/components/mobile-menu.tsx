@@ -46,9 +46,9 @@ export function MobileMenu({
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-navy-deep/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
-          className="fixed inset-y-0 right-0 z-50 flex w-[86%] max-w-sm flex-col border-l bg-background shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
+          className="fixed inset-y-0 right-0 z-50 flex w-[86%] max-w-sm flex-col border-l border-border bg-surface elev-3 duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           {/* Cabeçalho */}
@@ -59,18 +59,18 @@ export function MobileMenu({
             <div className="flex min-w-0 flex-col gap-1">
               <BrandLogo height={30} />
               <Dialog.Title className="sr-only">B2C Finance</Dialog.Title>
-              <Dialog.Description className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+              <Dialog.Description className="t-overline">
                 Menu
               </Dialog.Description>
             </div>
-            <Dialog.Close className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+            <Dialog.Close className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-input text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <X className="h-5 w-5" />
               <span className="sr-only">Fechar menu</span>
             </Dialog.Close>
           </div>
 
           {/* Navegação (rolável) — agrupada por ÁREA, como a sidebar */}
-          <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+          <nav className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3">
             {areas.map((area) => {
               const Icon = area.icon;
               const titulo = (
@@ -91,11 +91,11 @@ export function MobileMenu({
                   {...(area.collapsed ? { open: temAtiva || undefined } : {})}
                 >
                   {area.collapsed ? (
-                    <summary className="flex cursor-pointer items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                    <summary className="t-overline flex cursor-pointer items-center gap-2 px-3 pb-1.5">
                       {titulo}
                     </summary>
                   ) : (
-                    <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                    <p className="t-overline flex items-center gap-2 px-3 pb-1.5">
                       {titulo}
                     </p>
                   )}
@@ -108,10 +108,10 @@ export function MobileMenu({
                           href={p.href}
                           onClick={() => setOpen(false)}
                           className={cn(
-                            "flex items-center rounded-lg px-3 min-h-[44px] text-[15px] font-medium transition-colors",
+                            "relative flex min-h-[44px] items-center rounded-input px-3 text-[15px] font-medium transition-colors",
                             active
-                              ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20"
-                              : "text-foreground/90 hover:bg-accent hover:text-accent-foreground"
+                              ? "bg-brand-subtle text-accent-foreground before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand"
+                              : "text-foreground hover:bg-accent"
                           )}
                         >
                           {p.label}
@@ -133,20 +133,18 @@ export function MobileMenu({
                 // Espera a gaveta fechar para o tour medir a tela sem ela.
                 window.setTimeout(abrirTourNovidades, 250);
               }}
-              className="flex w-full items-center gap-2 px-4 min-h-[44px] text-[15px] font-medium text-foreground/90 hover:bg-accent hover:text-accent-foreground"
+              className="flex min-h-[44px] w-full items-center gap-2 px-4 text-[15px] font-medium text-foreground hover:bg-accent"
             >
               <Sparkles className="h-4 w-4 text-primary" aria-hidden />
               Ver novidades
             </button>
             <div className="flex items-center justify-between border-t px-4 py-3">
-              <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                Tema
-              </span>
+              <span className="text-dense text-muted-foreground">Tema</span>
               <ThemeToggle />
             </div>
             {user && (
-              <div className="flex items-center gap-3 border-t px-4 py-3 bg-card/40">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              <div className="flex items-center gap-3 border-t px-4 py-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-caption font-semibold text-accent-foreground">
                   {initials || "U"}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -161,7 +159,7 @@ export function MobileMenu({
                   aria-label="Sair"
                   disabled={pending}
                   onClick={() => start(() => logoutAction())}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-input text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
                   <LogOut className="h-5 w-5" />
                 </button>

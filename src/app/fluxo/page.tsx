@@ -256,7 +256,7 @@ export default async function FluxoPage({
 
       <Card className="mb-4">
         <CardContent className="p-4">
-          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
             Saldo projetado dia a dia
           </p>
           <SaldoChart dados={serie} primeiroNegativo={f.primeiroDiaNegativo} />

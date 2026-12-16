@@ -58,19 +58,15 @@ const TERM_OPTIONS = [
 // Pills de status com par dark: — sem ele, fundo claro + texto escuro ficava
 // ilegível no tema escuro.
 const STATUS_PILL: Record<string, string> = {
-  UPCOMING:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
-  PAID: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
-  PAID_LATE:
-    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
-  PAID_OTHER_MONTH:
-    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/10 dark:text-slate-300 dark:border-slate-500/30",
-  OVERDUE:
-    "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30",
-  DELINQUENT:
-    "bg-red-100 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40",
-  PARTIAL:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
+  // Refino dez/2026: tokens semânticos (tinta -ink sobre -soft), coerentes
+  // com Badge e banners nos dois temas.
+  UPCOMING: "bg-warning-soft text-warning-ink border-warning/25",
+  PAID: "bg-success-soft text-success-ink border-success/25",
+  PAID_LATE: "bg-success-soft text-success-ink border-success/25",
+  PAID_OTHER_MONTH: "bg-muted text-muted-foreground border-border",
+  OVERDUE: "bg-danger-soft text-danger-ink border-danger/25",
+  DELINQUENT: "bg-danger-soft text-danger-ink border-danger/40",
+  PARTIAL: "bg-warning-soft text-warning-ink border-warning/25",
   REMOVED: "bg-muted text-muted-foreground border-transparent",
   NO_CHARGE: "bg-muted text-muted-foreground border-transparent",
 };

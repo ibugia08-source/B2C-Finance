@@ -155,3 +155,33 @@ Do plano §12 (resumo): qual "Recebido" é o oficial (caixa × competência); or
 - A decisão é só do servidor (função pura única, lida a cada requisição). Desligado → `/demo` responde **403** sem tocar no banco; sem ADMIN ativo → 503.
 - Middleware: `/demo` liberado sem sessão, com o mesmo limite por IP do login. CSP: só `frame-ancestors 'self'` (sem `form-action`), nada a mudar — o POST é para a mesma origem.
 - **Ligar (local):** no `.env.local`, `B2C_DEMO_ACESSO=sim` com `POSTGRES_PRISMA_URL` apontando para `127.0.0.1:55432`; reiniciar o `next dev`/`next start`. **Nunca em produção** (checklist, item 13).
+
+## 10. Refino visual (dez/2026)
+
+Passe único de design system — **só apresentação** (nenhuma regra de negócio, cálculo, API, action, serviço, schema ou texto de dado mudou). Âncoras `data-tour`, ids, `name`s, roles/aria e itens de menu preservados.
+
+**Tipografia**
+- Fonte da interface: **Geist Sans** (pacote npm `geist`, carregada por `next/font/local` a partir de `node_modules` — auto-hospedada, compatível com a CSP `font-src 'self'`; o build não depende mais do Google Fonts). Variáveis `--font-sans`/`--font-mono` mantidas.
+- Valores em R$ saem da JetBrains Mono e passam para a **sans com `tabular-nums`** (`.stat-number`, `.num`, e toda `td`/`th` e campo numérico) — colunas continuam alinhadas, sem cara de terminal. **Geist Mono** só para códigos, IDs e atalhos (`code`, `kbd`).
+- Escala única (`globals.css` + `tailwind.config.ts`): `.t-page` 24/32, `.t-section` 16/24, `.t-label` 13/18, `.t-overline` 11/16, `.t-caption` 12/16, `.t-kpi` 26–28; tokens Tailwind novos `text-micro`, `text-label`, `text-kpi`.
+- Rótulos em CAIXA ALTA com tracking 0,12–0,18em suavizados para 0,04em; rótulos de card de KPI em sentence case.
+- `cn()` (tailwind-merge) agora conhece a escala e os raios próprios — antes `text-caption` + `text-muted-foreground` descartava o tamanho em silêncio.
+
+**Navegação**
+- Desktop (lg+): **sidebar lateral fixa** (`components/app-sidebar.tsx`, 248px) — logo, busca ⌘K, espaços com ícone, item ativo com fundo de marca suave + barra de marca, páginas do espaço ativo aninhadas (preservando `?mes=`), "Avançado" recolhido, Sistema separado, rodapé com tema, usuário, novidades e sair. Fim do menu horizontal que cortava "Avançado" em 1440px. Mesmas permissões, módulos ocultos e âncoras (`menu`, `area-<chave>`, `sistema`).
+- Barra superior do desktop vira **barra de contexto**: espaço › página à esquerda; escopo, mês e notificações à direita.
+- Celular: barra inferior com pílula suave no item ativo; gaveta "Mais" com item ativo discreto e títulos de grupo leves; tema saiu do cabeçalho abaixo de 640px (continua na gaveta).
+
+**Componentes**
+- `PageHeader`: título + descrição à esquerda, ações à direita alinhadas pelo topo e quebrando em ordem; empilha no celular. Em /cobrancas: "Adicionar inadimplência anterior" virou ação terciária (ghost), "Iniciar fechamento" secundária, "Incluir cliente no mês" segue primária.
+- Botões: raio de controle 8px, alturas 36 (default) / 32 (sm) / 40 (lg), mínimo de 40px de toque no celular, anel de foco de marca.
+- Input/Select/Textarea: mesma família (36px, raio 8px, foco = borda de marca + halo, disabled com fundo `muted`); traço de controle levemente mais claro, ainda ≥ 3:1.
+- Card/MetricCard: raio 12px, borda sutil, sombra mínima, padding uniforme; hierarquia rótulo → valor grande → meta; ícones de ajuda em meio-tom até o hover. Correção: `CardContent` não zera mais o padding superior de quem passa `p-*`.
+- Tabelas: cabeçalho discreto (12px, sem caixa alta), linhas de ~44px, hover suave, divisórias leves, rolagem horizontal contida.
+- Chips/filtros (`.chip`, `.chip-count`) e controle segmentado (`.segmented`, `.segmented-item`, usado em `Tabs`, abas de Contas a Pagar e período do gráfico). Pílulas de status de /cobrancas migradas para tokens semânticos (42 cores cruas a menos; linha de base de tokens baixou de 186 para 143).
+- Estados vazios, `EstadoDaTela`, skeleton (brilho suave no lugar do pulso, nas medidas reais) e badges (`-ink` sobre `-soft`) padronizados.
+
+**Paleta**
+- Identidade azul #216FD3 mantida. Papel levemente frio e mais neutro (#F5F7FA), cards brancos, bordas mais sutis, hover neutro (não azul); raios contidos (controle 8 · card 12 · modal 16). Tema escuro com bordas e superfícies de hover ajustadas.
+
+**Conferido** em 390, 1024 e 1440px (claro e escuro) nas telas /login, /dashboard, /cobrancas, /clientes, /despesas, /folha, /caixa, /relatorios e /configuracoes — sem rolagem horizontal da página.

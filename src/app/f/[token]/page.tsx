@@ -101,7 +101,7 @@ export default async function PublicContractFormPage({
             />
           </div>
         </div>
-        <p className="mt-4 text-center text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <p className="mt-4 text-center text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
           B2C Finance · Um produto B2C Gestão · dados usados apenas para a
           preparação do contrato
         </p>

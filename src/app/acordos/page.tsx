@@ -217,7 +217,7 @@ export default async function ContratosPage({
       </div>
 
       {/* Contratos a vencer — clique filtra a lista pela janela */}
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-2">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-2">
         Contratos a vencer
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
