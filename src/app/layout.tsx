@@ -1,28 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./fonts.css";
+import { THEME_BOOTSTRAP } from "@/lib/privacy/browser-preferences";
+import { PrivacySession } from "@/components/privacy-session";
 import { AppShell } from "@/components/app-shell";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { effectivePermissions } from "@/lib/permissions";
 import { getScopeOptions } from "@/lib/services/org-scope";
 
-// Fontes auto-hospedadas via next/font: sem @import bloqueante, sem FOUT.
+// Fontes AUTO-HOSPEDADAS em public/static/fonts (regras em ./fonts.css): sem rede no build e sem @import
+// bloqueante. São os mesmos arquivos que o next/font/google baixava a cada build (Inter v20 e JetBrains
+// Mono v24, SIL OFL 1.1) — o Google Fonts às vezes devolvia URLs sem extensão e o build falhava (29/10/2026).
 // 02 §7.2 fixa duas famílias e só duas: Inter na interface e JetBrains Mono
 // tabular em TODO número financeiro — dígitos de largura fixa é o que torna
 // uma coluna de valores comparável a olho nu. `--font-display` continua
 // existindo como alias da Inter para não quebrar os usos legados.
-const bodyFont = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-sans",
-  display: "swap",
-});
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
-});
+// Mesmo preload que o next/font fazia: só o subset latin de cada família.
+const PRELOAD_FONTES = ["/static/fonts/inter-latin.c940764593d0.woff2", "/static/fonts/jetbrains-mono-latin.2c32b9b3ee35.woff2"] as const;
 
 /**
  * Base absoluta da metadata. Favicon e prévia de link precisam de URL
@@ -97,7 +91,7 @@ export const viewport: Viewport = {
 // Aplica o tema ANTES da pintura (sem flash). O seletor de acento saiu no
 // F1.13 — acento único (02 §7.2) — e este script LIMPA o data-accent que
 // tenha ficado gravado em navegadores da versão anterior.
-const themeScript = `(function(){try{var t=localStorage.getItem('theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.removeAttribute('data-accent');localStorage.removeItem('b2c:accent');}catch(e){document.documentElement.classList.remove('dark');}})();`;
+const themeScript = THEME_BOOTSTRAP;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cu = await getCurrentUser();
@@ -108,11 +102,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // /login nem chega a renderizar a casca. Sem o catch, um banco fora do
   // ar derrubava justamente a tela de entrada — a única que alguém abre
   // quando nada mais funciona.
-  const scopeOptions = await getScopeOptions().catch(() => ({
-    entities: [],
-    agencies: [],
-    multiple: false,
-  }));
+  //
+  // Sem usuário (telas anônimas: login, /f, /privacidade, /sobre) não há casca nem escopo a mostrar:
+  // nenhuma consulta e nada de entidade/agência serializado na página pública.
+  const semEscopo = { entities: [], agencies: [], multiple: false };
+  const scopeOptions = cu ? await getScopeOptions().catch(() => semEscopo) : semEscopo;
   // Conjunto efetivo de permissões calculado no servidor → sidebar e menus
   // só exibem o que o usuário pode ver.
   const user = cu
@@ -131,11 +125,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={`${bodyFont.variable} ${mono.variable}`}>
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        {PRELOAD_FONTES.map((href) => (
+          <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
+        ))}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-screen font-sans antialiased">
+        <PrivacySession userId={cu?.id ?? null} />
         <AppShell user={user} scopeOptions={scopeOptions} naoLidas={naoLidas}>
           {children}
         </AppShell>

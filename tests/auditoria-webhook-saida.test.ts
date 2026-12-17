@@ -49,10 +49,11 @@ afterAll(async () => {
   await runWithoutScope(async () => prisma.outboxEvent.deleteMany({ where: { workspaceId, sourceType: "AuditoriaWebhook" } }));
 });
 beforeEach(async () => {
+  // Worker global: limpar a fila sintética inteira evita consumir eventos de outra suíte.
   recebidos.length = 0;
   modo = "ok";
   process.env.GATEWAY_API_URL = url;
-  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({ where: { workspaceId } }));
+  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({}));
 });
 
 async function publicar(id: string) {

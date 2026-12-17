@@ -1,4 +1,5 @@
 "use client";
+import { getPreference, setPreference } from "@/lib/privacy/browser-preferences";
 import * as React from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -171,7 +172,7 @@ export function B2CDateRangePicker({
 
   React.useEffect(() => {
     try {
-      const raw = localStorage.getItem(RECENT_KEY);
+      const raw = getPreference(RECENT_KEY);
       if (raw) setRecents(JSON.parse(raw).filter((k: string) => PRESET_LABEL[k as DateRangePreset]));
     } catch {}
   }, []);
@@ -215,7 +216,7 @@ export function B2CDateRangePicker({
     const next = [preset, ...recents.filter((r) => r !== preset)].slice(0, 3);
     setRecents(next);
     try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      setPreference(RECENT_KEY, JSON.stringify(next));
     } catch {}
   }
 

@@ -24,6 +24,7 @@ describe("limparSistema", () => {
     const contasAntes = await runWithoutScope(async () =>
       prisma.accountingAccount.count()
     );
+    const workspacesAntes = await runWithoutScope(async () => prisma.workspace.count());
     const usuariosAntes = await runWithoutScope(async () => prisma.user.count());
     expect(contasAntes).toBeGreaterThan(0);
 
@@ -60,7 +61,7 @@ describe("limparSistema", () => {
     );
     expect(contasDepois).toBe(contasAntes);
     expect(usuariosDepois).toBe(usuariosAntes);
-    expect(workspace).toBe(1);
+    expect(workspace).toBe(workspacesAntes);
     expect(agencia).toBeGreaterThan(0);
 
     // Marco zero: a primeira linha da nova auditoria diz QUEM limpou.

@@ -1,6 +1,7 @@
 "use client";
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { clearAllPendingChats } from "@/lib/privacy/pending-chat";
 import { logoutAction } from "@/lib/actions/auth";
 import { LogOut } from "lucide-react";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
@@ -41,7 +42,7 @@ export function UserMenu({
           title="Sair"
           aria-label="Sair"
           disabled={pending}
-          onClick={() => start(() => logoutAction())}
+          onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
         >
           <LogOut className="h-4 w-4" />
         </Button>
@@ -66,7 +67,7 @@ export function UserMenu({
         size="icon"
         title="Sair"
         disabled={pending}
-        onClick={() => start(() => logoutAction())}
+        onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
       >
         <LogOut className="h-4 w-4" />
       </Button>

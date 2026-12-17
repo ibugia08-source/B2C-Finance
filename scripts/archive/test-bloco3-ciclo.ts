@@ -14,7 +14,7 @@ import { loadEnv } from "../env";
 import { assertDestructiveAllowed } from "../guard";
 loadEnv();
 // Script legado de teste manual: cria e apaga dados (03 §4.6).
-assertDestructiveAllowed({ script: "scripts/archive/test-bloco3-ciclo.ts" });
+assertDestructiveAllowed({ script: "scripts/archive/test-bloco3-ciclo.ts", kind: "apaga" });
 
 const TAG = "__teste_bloco3__";
 let passed = 0;

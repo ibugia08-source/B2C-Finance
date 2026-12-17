@@ -64,11 +64,12 @@ function dateRange(de?: string, ate?: string) {
   return Object.keys(range).length ? range : undefined;
 }
 
-export default async function ContratosPage({
-  searchParams,
-}: {
-  searchParams: Search;
-}) {
+export default async function ContratosPage(
+  props: {
+    searchParams: Promise<Search>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("recebimentos.visualizar");
 
   const where: any = {};

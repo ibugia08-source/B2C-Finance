@@ -102,7 +102,7 @@ const FormSchema = z
     }
   });
 type FormValues = z.infer<typeof FormSchema>;
-const FORM_KEYS = Object.keys(FormSchema.innerType().shape) as (keyof FormValues)[];
+const FORM_KEYS = Object.keys(FormSchema.shape) as (keyof FormValues)[];
 
 /** Formata dinheiro para o input: number → "1500,00"; string (form/IA) intacta. */
 function moneyStr(v: any): string {

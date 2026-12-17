@@ -141,7 +141,7 @@ export async function middleware(req: NextRequest) {
   if (pathname === "/f" || pathname.startsWith("/f/")) {
     if (req.method === "POST") {
       const ip =
-        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
       if (isLoginRateLimited(ip)) {
         return new NextResponse("Muitas tentativas. Aguarde um minuto.", {
           status: 429,
@@ -170,7 +170,7 @@ export async function middleware(req: NextRequest) {
   // nenhum evento entraria.
   if (pathname.startsWith("/api/webhooks/")) {
     const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     if (isLoginRateLimited(ip)) {
       return new NextResponse("Muitas requisições.", {
         status: 429,
@@ -193,7 +193,7 @@ export async function middleware(req: NextRequest) {
   // estar logado no navegador não abre a API. Aqui só o limite por IP.
   if (pathname === "/api/v1" || pathname.startsWith("/api/v1/")) {
     const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     if (isApiRateLimited(ip)) {
       return new NextResponse(
         JSON.stringify({
@@ -211,7 +211,7 @@ export async function middleware(req: NextRequest) {
   // CRON_SECRET (ou pelo agente do cron) — ver api/cron/status-programado.
   if (pathname.startsWith("/api/cron/")) {
     const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     if (isLoginRateLimited(ip)) {
       return new NextResponse("Muitas requisições.", { status: 429, headers: { "Retry-After": "60" } });
     }
@@ -221,7 +221,7 @@ export async function middleware(req: NextRequest) {
   // Tentativas de login (POST) limitadas por IP.
   if (pathname === "/login" && req.method === "POST") {
     const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.ip || "unknown";
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     if (isLoginRateLimited(ip)) {
       return new NextResponse("Muitas tentativas de login. Aguarde um minuto.", {
         status: 429,
@@ -229,6 +229,11 @@ export async function middleware(req: NextRequest) {
       });
     }
   }
+
+  // Política e página inicial públicas exatas (OAuth do Google): leitura anônima, sem liberar actions ou rotas vizinhas.
+  if ((pathname === "/privacidade" || pathname === "/sobre") && (req.method === "GET" || req.method === "HEAD")) return seguir();
+  // Arquivo de verificação do Search Console (public/): só este nome exato, sem liberar outros .html.
+  if (pathname === "/google159f549eb451952a.html" && (req.method === "GET" || req.method === "HEAD")) return seguir();
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const valid = await isSessionValid(token);
@@ -260,7 +265,9 @@ export const config = {
      * Protege tudo, exceto:
      *  - rotas internas do Next (_next/*)
      *  - assets estáticos (favicon, imagens etc.)
+     *  - fontes auto-hospedadas em public/static/fonts (só os .woff2 e as licenças OFL; sem elas a tela de
+     *    login e a política pública carregariam sem as fontes, porque o pedido viraria redirecionamento)
      */
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)).*)",
+    "/((?!_next/static|_next/image|static/fonts/|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)).*)",
   ],
 };

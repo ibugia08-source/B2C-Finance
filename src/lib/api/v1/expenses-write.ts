@@ -51,7 +51,7 @@ export const ExpensePatchBody = z
     type: z.enum(TIPOS).optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
     status: z
-      .undefined({ invalid_type_error: "O status não se altera por PATCH: para pagar, use POST /expenses/{id}/pay." })
+      .undefined({ error: "O status não se altera por PATCH: para pagar, use POST /expenses/{id}/pay." })
       .optional(),
   })
   .strict()

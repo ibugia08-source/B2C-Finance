@@ -57,10 +57,24 @@ export async function ajustarCobranca(
     where: { id: input.billingId },
     select: {
       id: true, amount: true, paidTotal: true, status: true, clientId: true,
-      competence: true, relationshipId: true,
+      competence: true, relationshipId: true, contractObligationKey: true,
     },
   });
   if (!b) return { ok: false, error: "Cobrança não encontrada." };
+  // Etapa 9A: parcela de contrato assinado — CORRECTION reescreveria a condição assinada.
+  if (b.contractObligationKey && input.type === "CORRECTION") {
+    const { OBLIGATION_EDIT_MESSAGE } = await import("@/lib/contract-finance/billing-guard");
+    return { ok: false, error: OBLIGATION_EDIT_MESSAGE };
+  }
+  if (b.contractObligationKey && n(b.paidTotal) > 0 && input.type !== "WRITE_OFF") {
+    return { ok: false, error: "Parcela de contrato assinado com pagamento: ajuste só por renegociação." };
+  }
+  // Competência fechada não recebe ajuste econômico.
+  {
+    const { guardPeriod } = await import("@/lib/engines/guards");
+    const g = await guardPeriod("BILLING_ADJUSTED", (b.competence ?? "") as Competence);
+    if (!g.ok) return { ok: false, error: g.error };
+  }
   if (b.status === "CANCELED")
     return { ok: false, error: "Cobrança cancelada não recebe ajuste." };
 
@@ -87,6 +101,10 @@ export async function ajustarCobranca(
   const { post } = await import("@/lib/accounting/engine");
 
   return prisma.$transaction(async (tx) => {
+    if (b.contractObligationKey) {
+      const { allowObligationChange } = await import("@/lib/contract-finance/billing-guard");
+      await allowObligationChange(tx as any);
+    }
     const ajuste = await tx.billingAdjustment.create({
       data: {
         billingId: b.id,

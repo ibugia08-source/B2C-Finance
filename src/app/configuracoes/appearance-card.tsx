@@ -1,5 +1,6 @@
 "use client";
 import { Card, CardContent } from "@/components/ui/card";
+import { BrowserPrivacyControls } from "@/components/browser-privacy-controls";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
@@ -23,11 +24,12 @@ export function AppearanceCard() {
               Aparência
             </p>
             <p className="mt-1 text-body text-muted-foreground">
-              Tema claro, escuro ou o do sistema — a escolha fica salva neste navegador.
+              Tema claro, escuro ou o do sistema. Você escolhe se deseja lembrar suas preferências.
             </p>
           </div>
           <ThemeToggle />
         </div>
+        <BrowserPrivacyControls />
       </CardContent>
     </Card>
   );

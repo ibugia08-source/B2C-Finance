@@ -1,3 +1,5 @@
+import { FIELD_CATALOG } from "@/lib/contracts/fields";
+
 /**
  * Rótulos do módulo de contratos DOCUMENTAIS (modelos DOCX + gerados).
  * Os rótulos do acordo comercial/financeiro estão em src/app/acordos/_meta.ts.
@@ -64,24 +66,14 @@ export const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   OTHER: "Outro",
 };
 
-/** Opções de origem do pré-preenchimento (editor de variáveis). */
+/**
+ * Opções de origem do pré-preenchimento (editor de variáveis) — catálogo
+ * único em lib/contracts/fields: empresa, representante e ficha comercial
+ * são famílias distintas.
+ */
 export const CLIENT_FIELD_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "— preencher manualmente —" },
-  { value: "client.name", label: "Cliente · Nome" },
-  { value: "client.legalName", label: "Cliente · Razão social" },
-  { value: "client.document", label: "Cliente · CNPJ/CPF" },
-  { value: "client.email", label: "Cliente · E-mail" },
-  { value: "client.phone", label: "Cliente · Telefone" },
-  { value: "client.address", label: "Cliente · Endereço" },
-  { value: "client.legalRepresentative", label: "Cliente · Representante legal" },
-  { value: "client.city", label: "Cliente · Cidade" },
-  { value: "client.state", label: "Cliente · UF" },
-  { value: "client.segment", label: "Cliente · Segmento" },
-  { value: "contract.startDate", label: "Contrato · Data de início" },
-  { value: "contract.dueDay", label: "Contrato · Dia de vencimento" },
-  { value: "contract.monthlyAmount", label: "Contrato · Valor mensal" },
-  { value: "contract.totalAmount", label: "Contrato · Valor total" },
-  { value: "contract.durationMonths", label: "Contrato · Prazo (meses)" },
+  ...FIELD_CATALOG.map((f) => ({ value: f.value, label: f.label })),
 ];
 
 export const NOTE_TYPE_LABEL: Record<string, string> = {

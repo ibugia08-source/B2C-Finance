@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getValidDueDateForMonth } from "@/lib/financial/due-date";
 import { toNumber as n } from "@/lib/format";
+import { civilDateKeyOf } from "@/lib/competence";
+import { monthlyCycles } from "@/lib/contracts/terms";
 
 /**
  * Métricas contratuais da agência — separação explícita entre:
@@ -105,6 +107,18 @@ function monthsBetween(start: Date, end: Date, cap = 36): { m: number; y: number
   return out;
 }
 
+/** Competências (mês de início + i) para cada ciclo da vigência. Cap de segurança. */
+function cycleCompetences(start: Date, end: Date, cap = 36): { m: number; y: number }[] {
+  const cycles = Math.min(cap, monthlyCycles(civilDateKeyOf(start), civilDateKeyOf(end)));
+  const out: { m: number; y: number }[] = [];
+  const cur = new Date(start.getFullYear(), start.getMonth(), 1);
+  for (let i = 0; i < cycles; i++) {
+    out.push({ m: cur.getMonth() + 1, y: cur.getFullYear() });
+    cur.setMonth(cur.getMonth() + 1);
+  }
+  return out;
+}
+
 function dueDateFor(y: number, m: number, billingDay: number, notBefore: Date): Date {
   // Dia recorrente 1-31 ajustado ao último dia válido do mês (§8).
   const d = getValidDueDateForMonth(y, m, billingDay);
@@ -139,6 +153,7 @@ export async function generateBillingsForContract(
       endDate: true,
       billingDay: true,
       status: true,
+      isTest: true,
     },
   });
   if (!contract) return { created: 0, skipped: 0 };
@@ -165,7 +180,7 @@ export async function generateBillingsForContract(
   //    TCV, setup de outro contrato, upsell); dedupe por cliente aqui
   //    engoliria receita real em silêncio.
   const existing = await prisma.billing.findMany({
-    where: { clientId: contract.clientId },
+    where: { isTest: undefined, clientId: contract.clientId },
     select: {
       competenceMonth: true,
       competenceYear: true,
@@ -214,8 +229,13 @@ export async function generateBillingsForContract(
       });
     }
   } else {
-    const horizon = contract.endDate ?? today; // sem fim → gera até o mês atual
-    const months = monthsBetween(contract.startDate, horizon);
+    // Com fim: uma competência por CICLO da vigência, a partir do mês de
+    // início (15/10 → 14/01 = 3 ciclos = out, nov, dez — nunca janeiro extra).
+    // Sem fim: até o mês atual, como antes. Cobranças já existentes seguem
+    // intocadas (dedupe abaixo); isto só decide o que FALTA criar.
+    const months = contract.endDate
+      ? cycleCompetences(contract.startDate, contract.endDate)
+      : monthsBetween(contract.startDate, today);
     const monthly = n(contract.monthlyValue);
     if (monthly > 0) {
       for (const { m, y } of months) {
@@ -249,7 +269,9 @@ export async function generateBillingsForContract(
   }
 
   // Vencidas no passado nascem OVERDUE (histórico honesto).
+  // Etapa 9A: cobrança herda a marca de teste do acordo (o banco exige coerência).
   const rows = toCreate.map((b) => ({
+    isTest: contract.isTest,
     ...b,
     status: b.dueDate < today ? "OVERDUE" : "PENDING",
   }));

@@ -56,13 +56,14 @@ function emissao(d: Date): string {
   return `${data} (${WORKSPACE_TIMEZONE})`;
 }
 
-export default async function RelatorioPdfPage({
-  params,
-  searchParams,
-}: {
-  params: { tipo: string };
-  searchParams?: SearchParams;
-}) {
+export default async function RelatorioPdfPage(
+  props: {
+    params: Promise<{ tipo: string }>;
+    searchParams?: Promise<SearchParams>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const viewer = await requirePagePermission("relatorios.visualizar");
   const def = getReport(params.tipo);
   if (!def) notFound();

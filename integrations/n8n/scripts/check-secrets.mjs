@@ -29,7 +29,7 @@ export const PADROES = [
   { nome: "token de bot do Telegram", re: /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}\b/ },
   { nome: "chave de API atribuída (Qdrant etc.)", re: /(?:QDRANT_API_KEY|api[_-]?key)["']?\s*[:=]\s*["']?(?!YOUR_|COLE_|CONFIGURAR_|<|\$\{|\{\{)[A-Za-z0-9_.-]{24,}/i },
   { nome: "CRON_SECRET com valor", re: /CRON_SECRET\s*=\s*["']?(?!YOUR_|<|\s|$)[A-Za-z0-9_+/=-]{16,}/ },
-  { nome: "senha com valor", re: /(?:PASSWORD|SENHA)\s*=\s*["']?(?!YOUR_|<|\s|$|troque|change)[^\s"']{8,}/i },
+  { nome: "senha com valor", re: /(?:PASSWORD|SENHA)\s*=\s*["']?(?!YOUR_|<|\s|$|\$[A-Za-z_]|troque|change)[^\s"']{8,}/i },
   { nome: "JWT", re: /\beyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}/ },
 ];
 

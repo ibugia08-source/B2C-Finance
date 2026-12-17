@@ -15,6 +15,8 @@ const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "src");
 
 export default defineConfig({
   resolve: { alias: { "@": src } },
+  // Componentes .tsx renderizados nos testes (react-dom/server): o tsconfig usa "preserve" para o Next.
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

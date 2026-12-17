@@ -26,11 +26,12 @@ const n = (v: unknown): number => (v == null ? 0 : Number(v));
  * vira a seção final. Fontes: getAnnualPanel (que consome getYearlySeries,
  * a mesma série do Dashboard) — nenhuma definição nova de faturamento.
  */
-export default async function PainelAnualPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string };
-}) {
+export default async function PainelAnualPage(
+  props: {
+    searchParams: Promise<{ ano?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("projecoes.visualizar");
   const canEditMeta = can(viewer, "configuracoes.editar");
 

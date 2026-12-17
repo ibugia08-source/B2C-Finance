@@ -20,13 +20,14 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
 
-export default async function RelatorioPage({
-  params,
-  searchParams,
-}: {
-  params: { tipo: string };
-  searchParams?: SearchParams;
-}) {
+export default async function RelatorioPage(
+  props: {
+    params: Promise<{ tipo: string }>;
+    searchParams?: Promise<SearchParams>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const viewer = await requirePagePermission("relatorios.visualizar");
   // Existe + permissão por relatório (ex.: folha exige folha.visualizar):
   // a MESMA pergunta da exportação e da futura API (lib/reports/run).

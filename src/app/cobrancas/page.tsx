@@ -1146,9 +1146,7 @@ async function RecebimentosPageInner({
 }
 
 // T7 — o p95 desta tela é medido contra o orçamento de 03 §4.7.
-export default async function RecebimentosPage(
-  ...args: Parameters<typeof RecebimentosPageInner>
-) {
+export default async function RecebimentosPage(props: { searchParams: Promise<Search> }) {
   const { medir } = await import("@/lib/observability");
-  return medir("page:cobrancas", () => RecebimentosPageInner(...args));
+  return medir("page:cobrancas", async () => RecebimentosPageInner({ searchParams: await props.searchParams }));
 }

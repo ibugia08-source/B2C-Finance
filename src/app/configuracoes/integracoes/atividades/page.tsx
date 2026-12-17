@@ -37,7 +37,8 @@ type SP = { integracao?: string; origem?: string; resultado?: string; tipo?: str
 const umDe = <T extends string>(v: string | undefined, lista: readonly T[]) =>
   v && (lista as readonly string[]).includes(v) ? (v as T) : undefined;
 
-export default async function AtividadesPage({ searchParams }: { searchParams: SP }) {
+export default async function AtividadesPage(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("integracoes.visualizar", "/configuracoes/integracoes/atividades");
   const ctx = await domainContextFor(viewer);
   const page = Math.max(1, Number.parseInt(searchParams.pagina ?? "1", 10) || 1);

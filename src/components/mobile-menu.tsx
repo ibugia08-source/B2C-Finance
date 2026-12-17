@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { visibleAreas, type UserLike } from "./nav-items";
 import { BrandLogo } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
+import { clearAllPendingChats } from "@/lib/privacy/pending-chat";
 import { logoutAction } from "@/lib/actions/auth";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
 
@@ -127,7 +128,7 @@ export function MobileMenu({
                   title="Sair"
                   aria-label="Sair"
                   disabled={pending}
-                  onClick={() => start(() => logoutAction())}
+                  onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                 >
                   <LogOut className="h-5 w-5" />

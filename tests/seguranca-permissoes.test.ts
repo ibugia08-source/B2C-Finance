@@ -113,7 +113,7 @@ describe("A3 — permissão por relatório", () => {
     const { GET } = await import("@/app/relatorios/[tipo]/export/route");
     estado.viewer = v("x", "GESTOR", ["relatorios.exportar"]);
     const req: any = { nextUrl: new URL("http://localhost/relatorios/folha/export?formato=csv") };
-    const res = await GET(req, { params: { tipo: "folha" } });
+    const res = await GET(req, { params: Promise.resolve({ tipo: "folha" }) });
     expect(res.status).toBe(403);
   });
 });

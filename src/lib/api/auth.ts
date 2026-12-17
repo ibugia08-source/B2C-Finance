@@ -69,6 +69,16 @@ export type ApiErrorCode =
   | "action_expired"
   | "confirmation_mismatch"
   | "state_changed"
+  // Automação de contratos (Etapa 2)
+  | "protocol_unsupported"
+  | "lease_conflict"
+  | "lease_expired"
+  | "stale_version"
+  | "channel_mismatch"
+  | "context_mismatch"
+  | "result_conflict"
+  | "context_too_large"
+  | "automation_not_configured"
   | "internal_error";
 
 export class ApiError extends Error {

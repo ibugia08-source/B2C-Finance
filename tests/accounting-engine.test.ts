@@ -32,7 +32,7 @@ async function limparRazao() {
 beforeAll(async () => {
   owner = await createOwner();
   const ws = await runWithoutScope(async () =>
-    prisma.workspace.findFirstOrThrow({ select: { id: true } })
+    prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } })
   );
   workspaceId = ws.id;
 });

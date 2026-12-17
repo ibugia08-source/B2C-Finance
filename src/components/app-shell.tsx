@@ -11,11 +11,14 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { GlobalShortcuts } from "./global-shortcuts";
 import { UndoToastHost } from "./undo-toast";
 import { ConfirmDialogHost } from "./ui/confirm-dialog";
+import { GlobalBackButton } from "./global-back-button";
 import type { UserLike } from "./nav-items";
 import type { ScopeOptions } from "@/lib/services/org-scope";
 
 // /f = formulário público de contratos (sem casca, como o login).
-const NO_SHELL = ["/login", "/f"];
+const NO_SHELL = ["/login", "/f", "/privacidade"];
+// Página inicial pública do OAuth: sem casca só no caminho exato (o middleware também só libera ele).
+const NO_SHELL_EXACT = ["/sobre"];
 // Documento de exportação (P0.1): qualquer rota terminada em /pdf é papel,
 // não tela — casca, busca e navegação não existem nele. É sufixo e não
 // prefixo porque o documento mora dentro da rota do relatório que o gerou.
@@ -47,6 +50,7 @@ export function AppShell({
   const path = usePathname() ?? "";
   const bare =
     NO_SHELL.some((p) => path === p || path.startsWith(p + "/")) ||
+    NO_SHELL_EXACT.includes(path) ||
     path.endsWith(SUFIXO_DOCUMENTO);
   if (bare) return <>{children}</>;
 
@@ -81,11 +85,13 @@ export function AppShell({
       </header>
 
       <main
-        key={path}
         // pb-24 no mobile abre espaço para a tab bar inferior.
-        className="page-enter w-full min-w-0 flex-1 p-3 pb-24 sm:p-4 md:p-5 md:pb-6 lg:p-6"
+        className="w-full min-w-0 flex-1 p-3 pb-24 sm:p-4 md:p-5 md:pb-6 lg:p-6"
       >
-        <div className="mx-auto w-full max-w-content">{children}</div>
+        <div className="mx-auto w-full max-w-content">
+          <Suspense fallback={null}><GlobalBackButton /></Suspense>
+          <div key={path} className="page-enter">{children}</div>
+        </div>
       </main>
 
       <MobileNav user={user} />

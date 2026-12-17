@@ -25,6 +25,7 @@ function revalidateAll(clientId?: string) {
 async function openBillingOf(clientId: string, month: number, year: number) {
   return prisma.billing.findFirst({
     where: {
+      isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
       clientId,
       competenceMonth: month,
       competenceYear: year,
@@ -51,9 +52,13 @@ export async function setClientPaymentDay(
     const client = await prisma.client.findFirst({ where: { id: clientId } });
     if (!client) return { ok: false, error: "Cliente não encontrado." };
 
+    const open = await openBillingOf(clientId, month, year);
+    if (open?.contractObligationKey) {
+      const { OBLIGATION_EDIT_MESSAGE } = await import("@/lib/contract-finance/billing-guard");
+      return { ok: false, error: OBLIGATION_EDIT_MESSAGE };
+    }
     await prisma.client.update({ where: { id: clientId }, data: { paymentDay: day } });
 
-    const open = await openBillingOf(clientId, month, year);
     if (open) {
       const dueDate = getValidDueDateForMonth(year, month, day);
       const today = hojeCivil();
@@ -92,6 +97,10 @@ export async function setClientChargeAmount(
     if (!client) return { ok: false, error: "Cliente não encontrado." };
 
     const open = await openBillingOf(clientId, month, year);
+    if (open?.contractObligationKey) {
+      const { OBLIGATION_EDIT_MESSAGE } = await import("@/lib/contract-finance/billing-guard");
+      return { ok: false, error: OBLIGATION_EDIT_MESSAGE };
+    }
     if (open && amount < n(open.paidTotal) - MONEY_EPSILON)
       return {
         ok: false,
@@ -303,6 +312,7 @@ export async function setClientMonthPayment(
     // Cobrança viva da competência (qualquer status ≠ CANCELED).
     let billing = await prisma.billing.findFirst({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         clientId,
         competenceMonth: month,
         competenceYear: year,
@@ -448,6 +458,7 @@ export async function addPastDelinquency(formData: FormData): Promise<ActionResu
     if (client.modality === "MRR") {
       const existing = await prisma.billing.findFirst({
         where: {
+          isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
           clientId: client.id,
           competenceMonth: refMonth,
           competenceYear: refYear,

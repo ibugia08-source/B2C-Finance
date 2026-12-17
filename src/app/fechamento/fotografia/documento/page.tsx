@@ -28,11 +28,12 @@ import "./documento.css";
  */
 export const dynamic = "force-dynamic";
 
-export default async function DocumentoPage({
-  searchParams,
-}: {
-  searchParams?: { mes?: string };
-}) {
+export default async function DocumentoPage(
+  props: {
+    searchParams?: Promise<{ mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("fechamento.fechar");
 
   const mesParam = searchParams?.mes;

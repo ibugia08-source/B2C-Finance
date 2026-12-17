@@ -24,7 +24,8 @@ import { currentYearMonth } from "@/lib/renewal-expectation";
 
 type Search = { mes?: string };
 
-export default async function RenovacoesPage({ searchParams }: { searchParams: Search }) {
+export default async function RenovacoesPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("clientes.visualizar");
   const gates = {
     renovar: can(viewer, "contratos.editar"),

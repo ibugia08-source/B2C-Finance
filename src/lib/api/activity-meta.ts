@@ -31,7 +31,24 @@ export const API_WRITE_OPERATIONS = {
   "routine.complete": { scope: "routine.write", label: "Ação da rotina concluída", entityType: "RoutineAction" },
 } as const satisfies Record<string, WriteOperation>;
 
-export type WriteOperationKey = keyof typeof API_WRITE_OPERATIONS;
+/**
+ * Escritas SÓ DE MÁQUINA (workflows n8n de contratos, Etapa 2). Ficam fora de
+ * API_WRITE_OPERATIONS de propósito: aquela lista é também o catálogo de
+ * ferramentas do agente de conversa (lib/api/agent/catalog), e o agente não
+ * pode reservar tarefas nem devolver resultados de contrato.
+ */
+export const API_SYSTEM_WRITE_OPERATIONS = {
+  "contract_automation.tick": { scope: "contract_automation.tick", label: "Agenda de contratos executada", entityType: "ContractAutomation" },
+  "contract_automation.claim": { scope: "contract_automation.claim_ai", label: "Tarefa de contrato reservada", entityType: "ContractAutomationTask" },
+  "contract_automation.ai_context": { scope: "contract_automation.ai_context", label: "Contexto de IA entregue", entityType: "ContractAutomationTask" },
+  "contract_automation.ai_result": { scope: "contract_automation.ai_result", label: "Resultado de IA recebido", entityType: "ContractAutomationTask" },
+  "contract_automation.execute": { scope: "contract_automation.execute_operation", label: "Operação de contrato executada", entityType: "ContractAutomationTask" },
+  "contract_automation.alert": { scope: "contract_automation.alert", label: "Alerta interno de falha do workflow (só códigos)", entityType: "ContractAutomationAlert" },
+} as const satisfies Record<string, WriteOperation>;
+
+/** Escritas que o agente de conversa pode propor. */
+export type AgentWriteOperationKey = keyof typeof API_WRITE_OPERATIONS;
+export type WriteOperationKey = AgentWriteOperationKey | keyof typeof API_SYSTEM_WRITE_OPERATIONS;
 
 export const API_READ_ACTIONS: Record<string, string> = {
   me: "Conferiu a credencial",
@@ -63,7 +80,12 @@ export const API_READ_ACTIONS: Record<string, string> = {
 };
 
 export function actionLabel(action: string): string {
-  return (API_WRITE_OPERATIONS as Record<string, WriteOperation>)[action]?.label ?? API_READ_ACTIONS[action] ?? action;
+  return (
+    (API_WRITE_OPERATIONS as Record<string, WriteOperation>)[action]?.label ??
+    (API_SYSTEM_WRITE_OPERATIONS as Record<string, WriteOperation>)[action]?.label ??
+    API_READ_ACTIONS[action] ??
+    action
+  );
 }
 
 export const SOURCE_LABEL: Record<string, string> = {

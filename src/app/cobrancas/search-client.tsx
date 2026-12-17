@@ -10,7 +10,7 @@ export function ClientSearch() {
   const pathname = usePathname();
   const sp = useSearchParams();
   const [value, setValue] = useState(sp.get("q") ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Mantém o campo em sincronia ao navegar (chips, mês etc.).
   useEffect(() => setValue(sp.get("q") ?? ""), [sp]);

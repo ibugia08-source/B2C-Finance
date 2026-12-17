@@ -2,6 +2,8 @@ import { z } from "zod";
 import { ContractStatus, ContractType, RecurrenceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { type DomainContext, type DomainResult, inDomain } from "@/lib/engines/domain";
+import { civilDateKeyOf } from "@/lib/competence";
+import { monthlyCycles } from "@/lib/contracts/terms";
 
 /**
  * CONTRATOS — regra de domínio (extraída de actions/contracts.ts em
@@ -12,13 +14,16 @@ import { type DomainContext, type DomainResult, inDomain } from "@/lib/engines/d
  * pagamento). Renovação: engines/renewal-engine. Não invalida cache.
  */
 
-/** Meses de vigência (inclusivo por mês). */
+/**
+ * Ciclos mensais da vigência (Etapa 1 do módulo de contratos, 15/10/2026).
+ *
+ * Antes contava os meses civis TOCADOS: 15/10/2026 → 14/01/2027 dava 4 e o
+ * total de 3 × R$ 1.300 virava R$ 5.200. Agora conta ciclos (15/10–14/11,
+ * 15/11–14/12, 15/12–14/01 = 3). Vigência de mês cheio (01/01 → 31/03) não
+ * muda: 3 ciclos. Só afeta o que é salvo daqui em diante.
+ */
 function countMonths(start: Date, end: Date): number {
-  return (
-    (end.getFullYear() - start.getFullYear()) * 12 +
-    (end.getMonth() - start.getMonth()) +
-    1
-  );
+  return Math.max(1, monthlyCycles(civilDateKeyOf(start), civilDateKeyOf(end)));
 }
 
 export const ContractInputSchema = z.object({
@@ -31,7 +36,7 @@ export const ContractInputSchema = z.object({
   monthlyValue: z.number().nonnegative(),
   totalValue: z.number().nonnegative(),
   setupFee: z.number().nonnegative().nullable(),
-  startDate: z.date({ invalid_type_error: "Informe a data de início." }),
+  startDate: z.date({ error: "Informe a data de início." }),
   endDate: z.date().nullable(),
   renewalDate: z.date().nullable(),
   billingDay: z.number().int().min(1, "Dia entre 1 e 31.").max(31, "Dia entre 1 e 31."),

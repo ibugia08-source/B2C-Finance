@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/metric-card";
 import { formatBRL, formatDateBR } from "@/lib/format";
+import { novoContratoHref } from "@/lib/contracts/links";
 import type { ClientRiskProfile } from "@/lib/services/client-metrics";
 import { ClientStatusCell } from "../status-change-dialog";
 import { clientStatusPill } from "../_meta";
@@ -39,6 +40,8 @@ export interface ClientHeaderProps {
   /** Hoje (Bahia) e a próxima alteração programada — o seletor antigo de
    * status trocava o status "para sempre"; agora a troca tem vigência. */
   statusInfo: { today: string; scheduled: { status: string; from: string } | null };
+  /** Viewer com contratos.gerar_contrato: mostra o atalho "Gerar contrato". */
+  canGenerateContract?: boolean;
   /** Opções do quick-add de upsell (null = viewer sem upsell.criar). */
   upsell?: {
     services: { id: string; name: string }[];
@@ -53,7 +56,7 @@ const RISK_BADGE: Record<ClientRiskProfile["riskLevel"], any> = {
   sem_historico: "secondary",
 };
 
-export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo }: ClientHeaderProps) {
+export function ClientHeader({ client, summary, monthly, risk, upsell, statusInfo, canGenerateContract = false }: ClientHeaderProps) {
   const onTimePct =
     risk.onTimeRate != null ? Math.round(risk.onTimeRate * 100) : null;
   return (
@@ -100,11 +103,13 @@ export function ClientHeader({ client, summary, monthly, risk, upsell, statusInf
 
       {/* Atalhos rápidos */}
       <div className="flex flex-wrap items-center gap-2 mb-5 print:hidden">
-        <Button size="sm" asChild>
-          <Link href={`/contratos?para=${client.id}`}>
-            <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar contrato
-          </Link>
-        </Button>
+        {canGenerateContract && (
+          <Button size="sm" asChild>
+            <Link href={novoContratoHref(client.id)}>
+              <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar contrato
+            </Link>
+          </Button>
+        )}
         <AttachDocumentDialog clientId={client.id} />
         <NoteDialog clientId={client.id} />
         <Button size="sm" variant="outline" asChild>

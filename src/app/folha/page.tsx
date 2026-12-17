@@ -31,7 +31,8 @@ const RUN_STATUS: Record<string, { label: string; variant: any }> = {
 
 type Search = { mes?: string };
 
-export default async function FolhaPage({ searchParams }: { searchParams: Search }) {
+export default async function FolhaPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("folha.visualizar");
 
   const now = new Date();

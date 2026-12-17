@@ -25,11 +25,12 @@ import { HeartCrack, ChevronLeft, ChevronRight } from "lucide-react";
  * churn mês a mês, vida/LTV, coortes, perdas por responsável e segmento e a
  * ZONA DE RISCO (clientes ativos na faixa de vida em que a base morre).
  */
-export default async function RetencaoPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string };
-}) {
+export default async function RetencaoPage(
+  props: {
+    searchParams: Promise<{ ano?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("clientes.visualizar");
 
   const now = new Date();

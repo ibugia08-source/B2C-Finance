@@ -13,7 +13,7 @@ export async function domainContextFor(viewer: CurrentUser): Promise<DomainConte
   let correlationId: string | null = null;
   try {
     const { headers } = await import("next/headers");
-    correlationId = headers().get("x-correlation-id");
+    correlationId = (await headers()).get("x-correlation-id");
   } catch {
     /* fora de requisição */
   }

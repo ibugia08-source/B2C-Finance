@@ -29,7 +29,7 @@ export async function saveView(fd: FormData): Promise<ActionResult> {
       visibility: fd.get("visibility") ?? "PRIVATE",
     });
     if (!parsed.success) {
-      return { ok: false, error: parsed.error.errors[0]?.message ?? "Dados inválidos" };
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
     }
     // GLOBAL só para admin (vale para a agência inteira)
     const visibility =

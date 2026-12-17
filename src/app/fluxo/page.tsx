@@ -1,4 +1,4 @@
-import dynamicImport from "next/dynamic";
+import { SaldoChart } from "./saldo-chart-loader";
 import { PageHeader } from "@/components/page-header";
 import { MetricCard } from "@/components/metric-card";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,11 +15,6 @@ import { EstadoDaTela, ValorAusente } from "@/components/ui/estado";
 import { FiltrosDoFluxo } from "./filtros";
 import { DiasDoFluxo } from "./dias-table";
 import { rotuloDoDia } from "./rotulo";
-
-const SaldoChart = dynamicImport(
-  () => import("./saldo-chart").then((m) => m.SaldoChart),
-  { ssr: false }
-);
 
 /**
  * FLUXO DE CAIXA PROJETADO (F3.11 v2 · ref. 01 §7.2; 02 §4.4).
@@ -60,11 +55,12 @@ function dataDaUrl(v: string | undefined): Date | null {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export default async function FluxoPage({
-  searchParams,
-}: {
-  searchParams?: Params;
-}) {
+export default async function FluxoPage(
+  props: {
+    searchParams?: Promise<Params>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("caixa.visualizar");
 
   // Sem filtro na URL, a tela abre onde a pessoa parou (SavedView).

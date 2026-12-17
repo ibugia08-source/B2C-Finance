@@ -46,18 +46,26 @@ import { OnboardingBoard } from "./onboarding-board";
 import { TermosTab } from "./termos-tab";
 import { carregarQuadro } from "@/lib/services/onboarding";
 import { prisma as db } from "@/lib/prisma";
+import { listClientCaseRows } from "@/lib/contracts/central";
+import { novoContratoHref } from "@/lib/contracts/links";
+
+const CASE_TONE = { neutral: "secondary", attention: "warning", progress: "outline", done: "success" } as const;
 
 
-export default async function ClientDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams?: { tab?: string };
-}) {
+export default async function ClientDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams?: Promise<{ tab?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const viewer = await requirePagePermission("clientes.visualizar");
   const canEditBillings = can(viewer, "recebimentos.editar");
   const canDeleteBillings = can(viewer, "recebimentos.excluir");
+  // Dossiês da central: só com contratos.visualizar (sem ela, nada é consultado).
+  const canViewContracts = can(viewer, "contratos.visualizar");
+  const canGenerateContract = can(viewer, "contratos.gerar_contrato");
 
   const client = await prisma.client.findUnique({
     where: { id: params.id },
@@ -114,7 +122,12 @@ export default async function ClientDetailPage({
       prisma.generatedContract.findMany({
         where: { clientId: params.id },
         orderBy: { generatedAt: "desc" },
-        include: { template: { select: { name: true } } },
+        include: {
+          template: { select: { name: true } },
+          // Versão do dossiê (envio/assinatura vêm do Clicksign, não do seletor): só
+          // consultada com contratos.visualizar; sem ela, o documento segue como antes.
+          documentVersion: canViewContracts ? { select: { id: true, caseId: true, versionNumber: true } } : false,
+        },
       }),
       prisma.clientDocument.findMany({
         where: { clientId: params.id },
@@ -138,6 +151,7 @@ export default async function ClientDetailPage({
     ]);
 
   const summary = summaryMap.get(client.id)!;
+  const dossies = canViewContracts ? await listClientCaseRows(client.id) : null;
 
   const serial = {
     ...client,
@@ -316,12 +330,62 @@ export default async function ClientDetailPage({
 
         {/* ---------- Contratos ---------- */}
         <TabsContent value="contratos">
+          {dossies && (
+            <Card className="mb-4">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="font-semibold">Contratos (dossiês)</h2>
+                  {canGenerateContract && (
+                    <Button size="sm" asChild>
+                      <Link href={novoContratoHref(client.id)}>
+                        <FileSignature className="h-3.5 w-3.5 mr-1" /> Novo contrato
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+                {dossies.rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-6 text-center">
+                    Nenhum contrato da central vinculado a este cliente.
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {dossies.rows.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="min-w-0 flex-1">
+                          <Link href={`/contratos/dossies/${c.id}?etapa=${c.situation.stage}`} className="block truncate font-medium text-sm hover:underline">{c.title}</Link>
+                          <p className="text-xs text-muted-foreground">
+                            {c.versionNumber ? `v${c.versionNumber}` : "sem documento"}{c.templateName ? ` · ${c.templateName}` : ""} · {c.origin === "FORM" ? "formulário" : c.origin === "LEGACY" ? "acervo" : "manual"} · atualizado {formatInstantBR(new Date(c.updatedAt))}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={CASE_TONE[c.situation.tone]}>{c.situation.label}</Badge>
+                          <Button size="sm" variant={c.situation.tone === "attention" ? "default" : "outline"} asChild>
+                            <Link href={`/contratos/dossies/${c.id}?etapa=${c.situation.stage}`}>{c.situation.next}</Link>
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {dossies.total > dossies.rows.length && (
+                  <p className="pt-2 text-xs text-muted-foreground">
+                    Mostrando os {dossies.rows.length} mais recentes de {dossies.total}.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardContent className="p-0">
+              <div className="px-5 pt-5">
+                <h2 className="font-semibold">Acordos comerciais (financeiro)</h2>
+                <p className="text-xs text-muted-foreground">
+                  Valores e vigência usados no financeiro. Não são os documentos da central de contratos.
+                </p>
+              </div>
               {contracts.length === 0 ? (
                 <Empty>
-                  Nenhum contrato cadastrado para este cliente. O módulo de
-                  contratos (criação e renovação) chega na próxima etapa.
+                  Nenhum acordo comercial cadastrado para este cliente.
                 </Empty>
               ) : (
                 <Table>
@@ -376,11 +440,13 @@ export default async function ClientDetailPage({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="font-semibold">Contratos gerados</h2>
-                  <Button size="sm" asChild>
-                    <Link href={`/contratos?para=${client.id}`}>
-                      <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar novo contrato
-                    </Link>
-                  </Button>
+                  {canGenerateContract && (
+                    <Button size="sm" asChild>
+                      <Link href={novoContratoHref(client.id)}>
+                        <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar novo contrato
+                      </Link>
+                    </Button>
+                  )}
                 </div>
                 {generatedContracts.length === 0 ? (
                   <p className="text-sm text-muted-foreground py-6 text-center">
@@ -400,13 +466,21 @@ export default async function ClientDetailPage({
                           <p className="text-xs text-muted-foreground">
                             {g.template?.name ? `modelo ${g.template.name} · ` : ""}
                             gerado em {formatInstantBR(g.generatedAt)}
+                            {g.documentVersion && (
+                              <>
+                                {" · "}
+                                <Link href={`/contratos/dossies/${g.documentVersion.caseId}?v=${g.documentVersion.id}`} className="text-primary hover:underline">
+                                  Dossiê · v{g.documentVersion.versionNumber}
+                                </Link>
+                              </>
+                            )}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge variant={generatedStatusVariant(g.status)}>
                             {GENERATED_STATUS_LABEL[g.status]}
                           </Badge>
-                          <GeneratedContractActions contract={g} />
+                          <GeneratedContractActions contract={{ id: g.id, name: g.name, status: g.status }} integrated={!!g.documentVersion} />
                         </div>
                       </div>
                     ))}

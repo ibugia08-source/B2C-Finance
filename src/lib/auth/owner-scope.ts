@@ -128,7 +128,7 @@ export async function resolveOwnerId(): Promise<string | null> {
   try {
     const { cookies } = await import("next/headers");
     const { SESSION_COOKIE, verifySessionToken } = await import("./session");
-    const token = cookies().get(SESSION_COOKIE)?.value;
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
     const payload = verifySessionToken(token);
     if (!payload) return null;
     // Equipe/workspace: o claim `own` aponta para o dono dos dados que o

@@ -1,0 +1,287 @@
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "enum": [
+        "extractor",
+        "drafter",
+        "commercial_reviewer",
+        "risk_reviewer",
+        "editor",
+        "final_reviewer"
+      ]
+    },
+    "baseVersionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "sourcesUsed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "location",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extractedFields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "valueJson": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "valueJson",
+          "sourceId",
+          "location",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "BLOCKER",
+              "WARNING",
+              "INFO"
+            ]
+          },
+          "findingType": {
+            "type": "string",
+            "enum": [
+              "verifiable_error",
+              "source_divergence",
+              "missing_information",
+              "wording_suggestion",
+              "legal_risk"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "data",
+              "commercial",
+              "legal",
+              "wording",
+              "layout",
+              "missing_evidence"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceId": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sourceId",
+                "location",
+                "quote"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "impactB2C": {
+            "type": "string"
+          },
+          "impactClient": {
+            "type": "string"
+          },
+          "currentText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suggestedText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requiresHumanDecision": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "findingType",
+          "category",
+          "target",
+          "description",
+          "evidence",
+          "impactB2C",
+          "impactClient",
+          "currentText",
+          "suggestedText",
+          "requiresHumanDecision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "enum": [
+              "FIELD",
+              "CLAUSE"
+            ]
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "add",
+              "replace",
+              "remove"
+            ]
+          },
+          "beforeValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "afterValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "materialImpact": {
+            "type": "string",
+            "enum": [
+              "none",
+              "price",
+              "term",
+              "scope",
+              "liability",
+              "identity",
+              "multiple"
+            ]
+          }
+        },
+        "required": [
+          "targetType",
+          "targetId",
+          "operation",
+          "beforeValue",
+          "afterValue",
+          "reason",
+          "sourceIds",
+          "materialImpact"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "readyForHumanReview": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "agent",
+    "baseVersionId",
+    "summary",
+    "sourcesUsed",
+    "extractedFields",
+    "findings",
+    "changes",
+    "questions",
+    "limitations",
+    "readyForHumanReview"
+  ],
+  "additionalProperties": false
+}

@@ -2,6 +2,14 @@
 
 Formato: data · arquivo · mudança. Mudança **incompatível** da API gera `vN+1` do workflow, que convive com o anterior até a troca.
 
+## 2026-10-21 — Contratos HOMOLOG: nó "Configuração" sem o global `URL`
+
+- **Problema (instância de homologação):** o nó "Configuração" dos quatro workflows HOMOLOG falhou com `URL is not defined` — o executor Code do n8n não oferece o global `URL`. O teste do repositório rodava o código com `new Function` no Node (onde `URL` existe) e não pegava.
+- **Gerador** (`scripts/build-contracts-homologacao.mjs`): validação por texto — HTTPS, sem porta/credencial, fora dos hosts de produção do nó e **igual** ao `destinoAutorizado` (endereço exato da homologação). `enabled=false` e `active=false` continuam o padrão dos modelos; a ativação foi decisão só da instância de homologação.
+- **Gerador:** `fileURLToPath` no diretório de saída (`.pathname` mantinha `%20` em caminhos com espaço e o script não gravava).
+- **Teste novo** `tests/n8n-config-sem-url.test.ts`: roda o código num `vm` sem `URL`/`require`/`Buffer`/`process`, inclusive o espelho aplicado na instância e a trava `environment=staging`.
+- **Reimportar:** não necessário na instância (a UI já aplicou o equivalente). Mudou só o nó "Configuração" dos JSON de `contracts/homologacao/`.
+
 ## 2026-09-29 — Inadimplência no agente do Telegram (correção)
 
 - **Problema (execução 45564):** para "Liste os clientes inadimplentes", o agente chamou `consultar_recebimentos` com `status=DELINQUENT`. A API usou a competência padrão (o mês atual), e `DELINQUENT` são só as cobranças escaladas manualmente. Resultado: lista vazia e "não há inadimplentes", enquanto a tela mostrava a inadimplência de todas as competências.

@@ -63,7 +63,7 @@ export const ClientPatchBody = z
     ...campos,
     status: z
       .undefined({
-        invalid_type_error:
+        error:
           "O status não se altera por PATCH: use POST /clients/{id}/status-changes, com a data de vigência.",
       })
       .optional(),

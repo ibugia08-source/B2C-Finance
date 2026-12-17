@@ -665,9 +665,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
 }
 
 // T7 — o p95 desta tela é medido contra o orçamento de 03 §4.7.
-export default async function DashboardPage(
-  ...args: Parameters<typeof DashboardPageInner>
-) {
+export default async function DashboardPage(props: { searchParams: Promise<Search> }) {
   const { medir } = await import("@/lib/observability");
-  return medir("page:dashboard", () => DashboardPageInner(...args));
+  return medir("page:dashboard", async () => DashboardPageInner({ searchParams: await props.searchParams }));
 }

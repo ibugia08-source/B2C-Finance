@@ -57,6 +57,20 @@ export async function limparSistema(opts: {
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
     );
     const nomes = tables.map((t) => t.tablename);
+    // Etapa 9A: em PRODUÇÃO, assinatura com evidência e conciliação confirmada são
+    // prova jurídica/financeira — a limpeza geral não as apaga (decisão própria, fora do app).
+    const { effectiveEnv } = await import("@/lib/env/environment");
+    if (effectiveEnv() === "production") {
+      const existe = async (t: string, cond: string) =>
+        nomes.includes(t) ? Number(((await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS n FROM "${t}" WHERE ${cond}`)) as any)[0]?.n ?? 0) : 0;
+      const provas =
+        (await existe("ContractSignatureEnvelope", `"state" = 'COMPLETED'`)) +
+        (await existe("ContractDocumentVersion", `"status" = 'SIGNED'`)) +
+        (await existe("ContractFinancialReconciliation", `"state" = 'CONFIRMED'`));
+      if (provas > 0) {
+        return { ok: false, error: `Limpeza recusada em produção: há ${provas} registro(s) de contrato assinado ou conciliação confirmada. Esses registros não são apagados pelo sistema.` };
+      }
+    }
     const apagar = nomes.filter((t) => !ESTRUTURA.has(t));
     const manter = nomes.filter((t) => ESTRUTURA.has(t));
 

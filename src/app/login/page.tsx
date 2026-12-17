@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { BrandAuthPanel, BrandLogo } from "@/components/brand";
 import { LoginForm } from "./login-form";
@@ -26,11 +27,12 @@ export const metadata = {
  * margem automática recentraliza quando cabe e simplesmente flui quando
  * não cabe — centralizar por alinhamento cortaria o topo.
  */
-export default function LoginPage({
-  searchParams,
-}: {
-  searchParams?: { sessao?: string };
-}) {
+export default async function LoginPage(
+  props: {
+    searchParams?: Promise<{ sessao?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const sessaoEncerrada = searchParams?.sessao === "encerrada";
 
   return (
@@ -104,6 +106,8 @@ export default function LoginPage({
 
         <footer className="px-5 pb-8 pt-4 text-center text-caption text-muted-foreground sm:px-6">
           B2C Finance · Um produto B2C Gestão
+          <span className="mx-2" aria-hidden>·</span>
+          <Link href="/privacidade" className="underline">Privacidade</Link>
         </footer>
       </main>
     </div>

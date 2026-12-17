@@ -251,7 +251,14 @@ describe("logs e trilha sem segredo", () => {
     const linhas = await runWithoutScope(async () => await prisma.apiActivity.findMany({ where: { ownerId: A.id } }));
     expect(linhas.length).toBeGreaterThan(10);
     const tudo = JSON.stringify(linhas);
-    expect(tudo).not.toMatch(/b2c_(live|test)_|Bearer|sk-|AAH|password|senha/i);
+    // Token de bot do Telegram tem letras maiúsculas ("123:AAH…"); os ids aleatórios são minúsculos e
+    // podem conter "aah", por isso esse padrão diferencia maiúsculas.
+    const tokenTelegram = /\d{6,}:AA[\w-]{30,}|AAH/;
+    expect(`{"id":"cmvvv2i1g006ltoyujaah1in5"}`).not.toMatch(tokenTelegram);
+    expect(`123456789:AAH${"x".repeat(33)}`).toMatch(tokenTelegram);
+    expect(`123456789:AAE${"x".repeat(33)}`).toMatch(tokenTelegram);
+    expect(tudo).not.toMatch(/b2c_(live|test)_|Bearer|sk-|password|senha/i);
+    expect(tudo).not.toMatch(tokenTelegram);
     expect(tudo).not.toContain(tok.A);
     const ids = await runWithoutScope(async () => await prisma.messagingIdentity.findMany({ where: { ownerId: A.id }, select: { externalIdentifier: true } }));
     for (const i of ids) expect(tudo).not.toContain(i.externalIdentifier);
