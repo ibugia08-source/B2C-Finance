@@ -1,0 +1,10 @@
+# Nunca enviar arquivos locais de ambiente nem artefatos no deploy pela CLI.
+.env
+.env.*
+!.env.example
+!.env.development.example
+!.env.staging.example
+.next
+node_modules
+.uploads
+.devdb

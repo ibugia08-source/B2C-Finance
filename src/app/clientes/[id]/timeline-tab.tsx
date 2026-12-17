@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { History, MessageCircle, ScrollText, StickyNote } from "lucide-react";
 import type { EventoDaLinha, Trilha } from "@/lib/services/client-timeline";
+import { WORKSPACE_TIMEZONE } from "@/lib/format";
 
 /**
  * LINHA DO TEMPO UNIFICADA (F1.16 · 02 §4.1 e gabarito 5).
@@ -29,7 +30,9 @@ export function TimelineTab({ eventos }: { eventos: EventoSerializado[] }) {
     const visiveis = eventos.filter((e) => filtro === "TODAS" || e.trilha === filtro);
     const porDia = new Map<string, EventoSerializado[]>();
     for (const e of visiveis) {
-      const dia = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full" }).format(new Date(e.quando));
+      // Fuso fixo: o servidor roda em UTC e o navegador na Bahia — sem ele,
+      // o texto do SSR e o da hidratação divergiam (React #418).
+      const dia = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: WORKSPACE_TIMEZONE }).format(new Date(e.quando));
       const lista = porDia.get(dia) ?? [];
       lista.push(e);
       porDia.set(dia, lista);
@@ -87,7 +90,7 @@ export function TimelineTab({ eventos }: { eventos: EventoSerializado[] }) {
                             <span className="font-medium">{e.titulo}</span>{" "}
                             <span className="text-caption text-muted-foreground">
                               · {rotulo} ·{" "}
-                              {new Intl.DateTimeFormat("pt-BR", { timeStyle: "short" }).format(new Date(e.quando))}
+                              {new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: WORKSPACE_TIMEZONE }).format(new Date(e.quando))}
                               {e.autor ? ` · ${e.autor}` : ""}
                             </span>
                           </p>

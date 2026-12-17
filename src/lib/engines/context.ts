@@ -44,8 +44,8 @@ export async function contextFromRequest(
   if (principal) {
     let cid: string | null = null;
     try {
-      const { headers } = await import("next/headers");
-      cid = headers().get("x-correlation-id");
+      const { headers } = await   import("next/headers");
+      cid = (await headers()).get("x-correlation-id");
     } catch {
       /* fora de request */
     }
@@ -64,8 +64,8 @@ export async function contextFromRequest(
     // mesmo clique tocou. Sem header (teste, chamada direta), gera um.
     let correlationId: string | null = null;
     try {
-      const { headers } = await import("next/headers");
-      correlationId = headers().get("x-correlation-id");
+      const { headers } = await   import("next/headers");
+      correlationId = (await headers()).get("x-correlation-id");
     } catch {
       /* fora de request */
     }

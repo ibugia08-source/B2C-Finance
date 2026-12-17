@@ -1,6 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * TABELA — refino dez/2026: cabeçalho discreto (12px, peso 500, sem caixa
+ * alta gritada), linhas de ~44px (py-3), hover suave, dígitos tabulares em toda
+ * célula (globals.css) e divisórias leves. Colunas de valor usam
+ * `text-right` no TableHead/TableCell — o alinhamento tabular faz o resto.
+ */
 const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement> & { containerClassName?: string }
@@ -8,14 +14,16 @@ const Table = React.forwardRef<
   // O wrapper é o ÚNICO scroll container da tabela — cabeçalhos sticky só
   // funcionam se a rolagem vertical acontecer aqui (não num div externo).
   // containerClassName permite limitar a altura (ex.: max-h) por página.
-  <div className={cn("relative w-full overflow-auto", containerClassName)}>
-    <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+  <div className={cn("relative w-full overflow-auto overscroll-x-contain", containerClassName)}>
+    <table ref={ref} className={cn("w-full caption-bottom text-body", className)} {...props} />
   </div>
 ));
 Table.displayName = "Table";
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+  ({ className, ...props }, ref) => (
+    <thead ref={ref} className={cn("[&_tr]:border-b [&_tr]:border-border [&_tr:hover]:bg-transparent", className)} {...props} />
+  )
 );
 TableHeader.displayName = "TableHeader";
 
@@ -31,7 +39,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
     <tr
       ref={ref}
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b border-border-soft transition-colors duration-fast hover:bg-surface-soft data-[state=selected]:bg-brand-subtle",
         className
       )}
       {...props}
@@ -45,7 +53,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
     <th
       ref={ref}
       className={cn(
-        "h-11 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40",
+        "h-10 whitespace-nowrap bg-surface-soft px-4 text-left align-middle text-caption font-medium text-muted-foreground",
         className
       )}
       {...props}
@@ -56,7 +64,7 @@ TableHead.displayName = "TableHead";
 
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("p-4 align-middle", className)} {...props} />
+    <td ref={ref} className={cn("px-4 py-3 align-middle", className)} {...props} />
   )
 );
 TableCell.displayName = "TableCell";

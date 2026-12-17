@@ -5,6 +5,8 @@
  * Configurações, a paleta de comandos e o script anti-flash do layout),
  * então a lógica mora aqui e não em cada um deles.
  */
+import { getPreference, setPreference } from "./privacy/browser-preferences";
+
 export type Theme = "light" | "dark" | "system";
 
 export const THEME_KEY = "theme";
@@ -22,7 +24,7 @@ export function applyTheme(theme: Theme): void {
 
 export function getTheme(): Theme {
   try {
-    const v = localStorage.getItem(THEME_KEY) as Theme | null;
+    const v = getPreference(THEME_KEY) as Theme | null;
     return v === "light" || v === "dark" || v === "system" ? v : "system";
   } catch {
     return "system";
@@ -31,7 +33,7 @@ export function getTheme(): Theme {
 
 export function setTheme(theme: Theme): void {
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    setPreference(THEME_KEY, theme);
   } catch {}
   applyTheme(theme);
 }

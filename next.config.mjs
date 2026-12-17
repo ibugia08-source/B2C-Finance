@@ -43,6 +43,8 @@ export const SECURITY_HEADERS = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // PDF parser runs in Node, not bundled into the application.
+  serverExternalPackages: ["pdfjs-dist"],
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

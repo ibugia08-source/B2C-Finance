@@ -107,29 +107,22 @@ function buildMetrics(
   };
 }
 
-/** Fetch both current and previous period snapshots in parallel for better pool utilization */
+/** Cada fonte já paraleliza suas consultas; não multiplicar esse pico por seis. */
 async function dualPeriodSnapshot(
   currentStart: Date,
   currentEnd: Date,
   prevStart: Date,
   prevEnd: Date
 ): Promise<[DashboardMainMetrics, DashboardMainMetrics]> {
-  // Fetch both periods in parallel instead of sequentially
-  const [
-    [currRevenue, currReceipts, currFinance],
-    [prevRevenue, prevReceipts, prevFinance],
-  ] = await Promise.all([
-    Promise.all([
-      getPeriodRevenue(currentStart, currentEnd),
-      getReceiptsSummary(currentStart, currentEnd),
-      getFinanceSummary({ key: "custom", start: currentStart, end: currentEnd, label: "" } as Period),
-    ]),
-    Promise.all([
-      getPeriodRevenue(prevStart, prevEnd),
-      getReceiptsSummary(prevStart, prevEnd),
-      getFinanceSummary({ key: "custom", start: prevStart, end: prevEnd, label: "" } as Period),
-    ]),
-  ]);
+  // P2024 observado também com pool de cinco conexões na homologação:
+  // seis agregadores simultâneos acumulavam consultas na revalidação do cache.
+  // Aguardar cada fonte mantém o paralelismo interno e as mesmas fórmulas.
+  const currRevenue = await getPeriodRevenue(currentStart, currentEnd);
+  const currReceipts = await getReceiptsSummary(currentStart, currentEnd);
+  const currFinance = await getFinanceSummary({ key: "custom", start: currentStart, end: currentEnd, label: "" } as Period);
+  const prevRevenue = await getPeriodRevenue(prevStart, prevEnd);
+  const prevReceipts = await getReceiptsSummary(prevStart, prevEnd);
+  const prevFinance = await getFinanceSummary({ key: "custom", start: prevStart, end: prevEnd, label: "" } as Period);
 
   return [
     buildMetrics(currRevenue, currReceipts, currFinance),
@@ -193,9 +186,7 @@ export type DashboardMainResult = {
 
 async function getDashboardMainMetricsImpl(period: Period): Promise<DashboardMainResult> {
   const prevRange = previousPeriodRange(period);
-  // Busca ambos os períodos em paralelo: reduz de 2×periodSnapshot sequenciais para 1 batch
-  // dualPeriodSnapshot internamente paraleliza as 6 queries (3 por período) mantendo o pico
-  // de conexões sob controle com estrutura de Promise.all dupla
+  // Cada fonte usa várias consultas; o comparativo não sobrepõe as seis fontes.
   const [current, previous] = await dualPeriodSnapshot(
     period.start, period.end,
     prevRange.start, prevRange.end
@@ -275,7 +266,8 @@ async function getYearlySeriesImpl(year: number): Promise<YearlySeries> {
       // TCV e AVULSAS (tudo que não é MRR) por competência — a mesma base do
       // card Faturamento total, para a série anual não divergir dele.
       prisma.billing.findMany({
-        where: { revenueType: { not: "MRR" }, status: { not: "CANCELED" }, competenceYear: year },
+        // Parcela de acordo (SETTLEMENT_ONLY) não é faturamento novo.
+        where: { revenueType: { not: "MRR" }, status: { not: "CANCELED" }, recognitionMode: "REVENUE", competenceYear: year },
         select: { amount: true, competenceMonth: true },
       }),
       prisma.extraRevenue.findMany({
@@ -650,6 +642,7 @@ async function getTcvClientsDetailImpl(period: Period): Promise<NamedValue[]> {
     where: {
       revenueType: "TCV",
       status: { not: "CANCELED" },
+      recognitionMode: "REVENUE",
       OR: months.map(({ y, m }) => ({ competenceYear: y, competenceMonth: m })),
     },
     select: { amount: true, clientId: true, client: { select: { name: true } } },

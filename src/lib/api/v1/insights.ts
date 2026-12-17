@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { computePeriodMetrics } from "@/lib/metrics/engine";
 import { periodOfMonth } from "@/lib/period";
-import { getLiquidez } from "@/lib/services/liquidity";
+import { getLiquidez, rotuloDoCompromisso } from "@/lib/services/liquidity";
 import { getCashSummary } from "@/lib/services/finance-metrics";
 import { montarRotinaDoDia } from "@/lib/services/daily-routine";
 import { periodoDe } from "@/lib/services/closing-period";
@@ -11,6 +11,7 @@ import { todayKey, type Competence } from "@/lib/competence";
 import { dinheiro, instante } from "../http";
 import { competenciaAtual, dia, intervaloDaCompetencia, statusDoCliente } from "./common";
 import { listarRecebiveisApi, serializarRecebivel } from "./receivables";
+import { getRecebimentosMes } from "@/lib/metrics/recebimentos-mes";
 import { serializarDespesa } from "./expenses";
 
 /**
@@ -37,6 +38,40 @@ export async function indicadoresDaCompetencia(competence: Competence) {
   return { competence, partial: period.parcial, metrics };
 }
 
+/**
+ * Recebimentos da competência pela FONTE ÚNICA (recebimentos-mes.ts) — o
+ * mesmo número do Dashboard, da Gestão do Mês e do relatório. Nomes em
+ * inglês, como o resto da API.
+ */
+export async function recebimentosDaCompetenciaApi(competence: Competence) {
+  const r = await getRecebimentosMes(competence);
+  return {
+    competence,
+    expected: r.esperado,
+    receivedForCompetence: r.recebidoReferenteAoMes,
+    receivedForCompetenceBreakdown: {
+      paidWithinMonth: r.referenteDetalhe.pagoDentroDoMes,
+      paidLater: r.referenteDetalhe.pagoDepois,
+      paidInAdvance: r.referenteDetalhe.pagoAntes,
+    },
+    receivedInMonth: r.recebidoNoMes,
+    overdueRecovery: r.recuperacaoInadimplentes,
+    advances: r.adiantamentos,
+    otherReceipts: {
+      manualExtraRevenue: r.outrosRecebimentos.receitaExtraManual,
+      looseIncome: r.outrosRecebimentos.avulsas,
+      total: r.outrosRecebimentos.total,
+    },
+    overdueOpen: r.inadimplentes,
+    stillOpen: r.aindaAberto,
+    settlementInstallments: r.parcelasAcordo,
+    overpaymentToCredit: r.excedenteCredito,
+    bridge: r.ponte,
+    grandTotal: r.totalGeral,
+    legends: r.legendas,
+  };
+}
+
 export async function resumoDoCaixa() {
   const agora = new Date();
   const hoje = todayKey(agora);
@@ -58,6 +93,18 @@ export async function resumoDoCaixa() {
       payable: liq.projecao.aPagar,
       financedLiabilities: liq.projecao.passivoFinanciado,
       projectedBalance: liq.projecao.projecao,
+      // ----- campos acrescentados em 12/2026 (linhas próprias da projeção única)
+      overdueExpensesPreviousMonths: liq.projecao.despesasVencidasMesesAnteriores,
+      overdueExpensesCurrentMonth: liq.projecao.despesasVencidasNoMes,
+      expensesInWindow: liq.projecao.despesasNaJanela,
+      cardInvoices: liq.projecao.faturasDeCartao,
+      approvedPayroll: liq.projecao.folhaAprovada,
+    },
+    commitmentLabel: rotuloDoCompromisso(liq.janelaDias),
+    overdueExpenses: {
+      count: liq.vencidas.quantidade,
+      amount: liq.vencidas.total,
+      previousMonths: { count: liq.vencidas.mesesAnteriores.quantidade, amount: liq.vencidas.mesesAnteriores.total },
     },
     month: {
       competence: `${y}-${String(m).padStart(2, "0")}`,
@@ -328,6 +375,9 @@ export async function relatorioMensal(competence: Competence, scopes: string[]) 
       s.openAmount = r2(s.openAmount + i.openAmount);
     }
     out.receivables = { count: todas.total, totals: todas.totals, byStatus: porStatus };
+    // ADICIONAL (plano de reestruturação §4.1): a fonte única de recebimentos,
+    // com a ponte caixa × competência. Os campos acima não mudam.
+    out.receipts = await recebimentosDaCompetenciaApi(competence);
   } else omitted.push("receivables");
 
   if (pode("expenses.read")) {

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/record-card";
 import { askReason } from "@/components/ui/confirm-dialog";
 import { showUndoToast } from "@/components/undo-toast";
-import { formatBRL } from "@/lib/format";
+import { formatBRL, formatDateBR, formatInstantBR } from "@/lib/format";
 import {
   despacharEmMassaAction, enviarPeloSistemaAction, gerarLinkDePagamentoAction,
   marcarEnviadaAction, registrarPromessaAction, silenciarCobrancaAction,
@@ -199,7 +199,7 @@ export function ReguaDoDia({
   return (
     <section className="mb-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
           Régua de cobrança de hoje
         </h2>
         <span className="text-dense tabular-nums text-muted-foreground">
@@ -281,7 +281,7 @@ export function ReguaDoDia({
                     </TableCell>
                     <TableCell className="text-dense text-muted-foreground">
                       {t.descricao} · vence em{" "}
-                      {new Intl.DateTimeFormat("pt-BR").format(new Date(t.dueDate))}
+                      {formatDateBR(t.dueDate)}
                       {t.diasDeAtraso > 0
                         ? ` · ${t.diasDeAtraso} ${t.diasDeAtraso === 1 ? "dia" : "dias"} de atraso`
                         : ""}
@@ -359,7 +359,7 @@ export function ReguaDoDia({
                       <Badge variant="outline">{t.etapa}</Badge>
                     </Field>
                     <Field label="Vencimento">
-                      {new Intl.DateTimeFormat("pt-BR").format(new Date(t.dueDate))}
+                      {formatDateBR(t.dueDate)}
                       {t.diasDeAtraso > 0 ? ` · ${t.diasDeAtraso} dias` : ""}
                     </Field>
                   </div>
@@ -384,7 +384,7 @@ export function ReguaDoDia({
       {suprimidas.length > 0 ? (
         <Card className="mt-3">
           <CardContent className="p-3.5">
-            <p className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Fora da régua hoje
             </p>
             <ul className="space-y-1.5">
@@ -395,7 +395,7 @@ export function ReguaDoDia({
                   {s.ate ? (
                     <span className="text-muted-foreground">
                       {" "}
-                      até {new Intl.DateTimeFormat("pt-BR").format(new Date(s.ate))}
+                      até {formatInstantBR(s.ate)}
                     </span>
                   ) : null}
                   <span className="ml-1 tabular-nums text-muted-foreground">

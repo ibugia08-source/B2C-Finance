@@ -37,6 +37,10 @@ export type ClientRow = {
   services: string[]; // serviços ativos (via contratos)
   risk: { level: string; label: string } | null; // risco de inadimplência
   notes: string | null; // observação livre (Client.notes)
+  /** Arquivado em (ISO) — arquivar substitui a exclusão (plano 4.6). */
+  archivedAt?: string | null;
+  /** Incoerências status × cobrança (services/coherence-alerts). */
+  coherence?: { codigo: string; nivel: "alto" | "medio"; mensagem: string }[];
 };
 
 /** Competência em exibição + "hoje" do servidor, para o diálogo de status. */

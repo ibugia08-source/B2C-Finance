@@ -4,8 +4,8 @@ import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { ClientDialog } from "./client-dialog";
 import { ClientLossDialog } from "./loss-dialog";
-import { MoreVertical, DollarSign, Eye, Pencil, Trash2, UserX } from "lucide-react";
-import { deleteClient } from "@/lib/actions/clients";
+import { MoreVertical, DollarSign, Eye, Pencil, Archive, UserX } from "lucide-react";
+import { archiveClients } from "@/lib/actions/clients";
 import { useTransition, useState } from "react";
 import Link from "next/link";
 
@@ -103,21 +103,38 @@ export function ClientActions({
                 />
               )}
 
-              {/* Delete */}
+              {/* Arquivar / Desarquivar — substitui a exclusão (plano 4.6):
+                  nada é apagado; cobranças e pagamentos seguem no histórico. */}
               <button
                 onClick={async () => {
                   setMenuOpen(false);
-                  if (!(await confirmAction({ title: `Excluir o cliente "${client.name}"?`, destructive: true }))) return;
+                  const arquivado = !!client.archivedAt;
+                  if (
+                    !(await confirmAction({
+                      title: arquivado
+                        ? `Desarquivar o cliente "${client.name}"?`
+                        : `Arquivar o cliente "${client.name}"?`,
+                      description: arquivado
+                        ? undefined
+                        : "Não apaga nada: cobranças, pagamentos e histórico continuam guardados. Dá para desarquivar depois.",
+                      confirmLabel: arquivado ? "Desarquivar" : "Arquivar",
+                    }))
+                  )
+                    return;
                   start(async () => {
-                    const res = await deleteClient(client.id);
-                    if (!res.ok) showUndoToast({ message: String(res.error) });
+                    const res = await archiveClients([client.id], !arquivado);
+                    showUndoToast({
+                      message: res.ok
+                        ? `${client.name}: ${arquivado ? "desarquivado" : "arquivado"}.`
+                        : String(res.error),
+                    });
                   });
                 }}
                 disabled={pending}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-muted text-destructive rounded-b-md"
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-muted rounded-b-md"
               >
-                <Trash2 className="h-4 w-4" />
-                Excluir
+                <Archive className="h-4 w-4" />
+                {client.archivedAt ? "Desarquivar" : "Arquivar"}
               </button>
             </div>
           </>

@@ -52,7 +52,7 @@ export function PeriodBadge({
 
       {estado.precisaRevalidar ? (
         <span
-          className="inline-flex items-center gap-1 text-caption text-warning"
+          className="inline-flex items-center gap-1 text-caption text-warning-ink"
           title="Um mês anterior foi reaberto depois deste fechamento. Os números daqui foram calculados sobre um passado que mudou."
         >
           <TriangleAlert className="h-3 w-3" aria-hidden />
@@ -62,9 +62,7 @@ export function PeriodBadge({
 
       {podeFechar && (estado.estado === "OPEN" || estado.estado === "REOPENED") ? (
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 text-caption"
+          variant="outline"
           disabled={pending}
           onClick={() =>
             start(async () => {
@@ -86,9 +84,7 @@ export function PeriodBadge({
 
       {podeFechar && estado.estado === "SOFT_CLOSED" ? (
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 text-caption"
+          variant="outline"
           disabled={pending}
           onClick={async () => {
             const ok = await confirmAction({
@@ -111,9 +107,7 @@ export function PeriodBadge({
 
       {podeReabrir && estado.estado === "CLOSED" ? (
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 text-caption"
+          variant="outline"
           disabled={pending}
           onClick={async () => {
             // Reabrir SEM justificativa não existe (§5.5). São TRÊS travas

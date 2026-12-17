@@ -197,7 +197,7 @@ export default async function RotinaPage() {
       {/* ===== COBRANÇAS ===== */}
       {gates.cobrancas && (
         <>
-          <h2 id="cobrancas" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-2 scroll-mt-24">
+          <h2 id="cobrancas" className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-2 scroll-mt-24">
             Cobranças
           </h2>
           <p className="text-xs text-muted-foreground mb-3 -mt-1">
@@ -369,7 +369,7 @@ export default async function RotinaPage() {
       {/* ===== PAGAMENTOS ===== */}
       {gates.pagamentos && (
         <>
-          <h2 id="pagamentos" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-2 scroll-mt-24">
+          <h2 id="pagamentos" className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-2 scroll-mt-24">
             Pagamentos
           </h2>
           <p className="text-xs text-muted-foreground mb-3 -mt-1">
@@ -451,7 +451,7 @@ export default async function RotinaPage() {
       )}
 
       {/* ===== AÇÕES DE HOJE ===== */}
-      <h2 id="acoes" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-2 scroll-mt-24">
+      <h2 id="acoes" className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-2 scroll-mt-24">
         Ações de hoje
       </h2>
       <Card className="mb-3">

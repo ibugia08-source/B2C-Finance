@@ -190,15 +190,18 @@ export async function gerarNotificacoesDoDia(hoje: Date = new Date()): Promise<{
   // Os DADOS avaliados são os da conta — e fora de requisição não há dono
   // resolvido (a extensão falha fechada e leria zero de tudo). O dono da
   // conta é o do workspace, mesmo caminho dos webhooks (F4.8).
+  const { currentWorkspaceId } = await import("./workspace");
+  const workspaceId = await currentWorkspaceId();
   const ws = await runWithoutScope(async () =>
-    prisma.workspace.findFirst({ select: { ownerId: true } })
+    prisma.workspace.findUnique({ where: { id: workspaceId }, select: { ownerId: true } })
   );
   if (!ws?.ownerId) return { geradas: 0 };
-  const achados = await runWithOwner(ws.ownerId, () => achadosDoDia(hoje));
+  const ownerId = ws.ownerId;
+  const achados = await runWithOwner(ownerId, () => achadosDoDia(hoje));
   if (achados.length === 0) return { geradas: 0 };
   const usuarios = await runWithoutScope(async () =>
     prisma.user.findMany({
-      where: { active: true },
+      where: { active: true, OR: [{ id: ownerId }, { workspaceOwnerId: ownerId }] },
       select: {
         id: true, role: true,
         permissions: { select: { permission: true, enabled: true } },

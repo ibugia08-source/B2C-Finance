@@ -198,6 +198,13 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { id: "contratos.editar", label: "Editar contratos" },
       { id: "contratos.gerar_contrato", label: "Gerar contrato (documento)" },
       { id: "contratos.baixar_contrato", label: "Baixar contrato" },
+      { id: "contratos.revisar", label: "Revisar contratos (decidir achados e propostas)" },
+      // Aprovação documental é um ato humano com efeito na assinatura (Etapa 7):
+      // nenhum papel além do administrador nasce com ela.
+      { id: "contratos.aprovar", label: "Aprovar versão de contrato", sensitive: true },
+      // Etapa 7: autorizar o envio para assinatura e cancelar envelope são atos próprios.
+      { id: "contratos.enviar", label: "Autorizar envio para assinatura (Clicksign)", sensitive: true },
+      { id: "contratos.cancelar_assinatura", label: "Cancelar envelope de assinatura", sensitive: true },
       { id: "contratos.excluir", label: "Excluir contratos", sensitive: true },
     ],
   },
@@ -485,6 +492,7 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "contratos.visualizar",
     "contratos.criar",
     "contratos.editar",
+    "contratos.revisar",
     "contratos.gerar_contrato",
     "contratos.baixar_contrato",
     "upsell.visualizar",
@@ -577,6 +585,7 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "contratos.visualizar",
     "contratos.criar",
     "contratos.editar",
+    "contratos.revisar",
     "contratos.gerar_contrato",
     "contratos.baixar_contrato",
     "upsell.visualizar",

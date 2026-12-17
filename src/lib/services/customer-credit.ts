@@ -28,7 +28,8 @@ import { hojeCivil, hojeCivilParaGravar } from "@/lib/civil-date";
 /** Pagamentos do cliente com dinheiro ainda não aplicado, mais antigos primeiro. */
 async function unappliedPayments(clientId: string) {
   const pagamentos = await prisma.payment.findMany({
-    where: { status: { notIn: ["FAILED", "REFUNDED"] }, billing: { clientId } },
+    // Etapa 9A: crédito do cliente só de pagamentos REAIS (registro de teste nunca vira crédito real).
+    where: { status: { notIn: ["FAILED", "REFUNDED"] }, billing: { clientId, isTest: false } },
     select: {
       id: true,
       amount: true,

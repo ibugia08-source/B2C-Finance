@@ -3,6 +3,7 @@ import { ownerCached } from "@/lib/owner-cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { toNumber as n } from "@/lib/format";
 import { getYearlySeries } from "@/lib/services/dashboard-main";
+import { FOLHA_STATUS_ELEGIVEIS, folhaLiquida, percentualFolha } from "@/lib/metrics/folha";
 
 /**
  * PAINEL ANUAL — a planilha 2 do dono (indicador × JAN..DEZ + acumulado).
@@ -22,7 +23,13 @@ export type AnnualPanel = {
   novosClientesQtde: number[];
   outrasEntradas: number[];
   despesas: number[];
+  /** Folha APPROVED/PAID líquida (desconto negativo) por competência. */
   folha: number[];
+  /**
+   * % da folha por mês: folha ÷ faturamento da competência (`esperado`, a
+   * mesma série do faturamento total do Dashboard). null = não calculável.
+   */
+  percentualFolha: (number | null)[];
   trafego: number[];
   comissao: number[];
   resultado: number[];
@@ -60,8 +67,10 @@ async function getAnnualPanelImpl(year: number): Promise<AnnualPanel> {
       where: { lostAt: { gte: yStart, lt: yEnd } },
       select: { lostAt: true, referenceValue: true, monthlyValue: true },
     }),
+    // Só folha APROVADA ou PAGA (definição única do % da folha, metrics/folha.ts):
+    // rascunho é prévia e inflava o Histórico Anual.
     prisma.payroll.findMany({
-      where: { year },
+      where: { year, status: { in: [...FOLHA_STATUS_ELEGIVEIS] } },
       select: {
         month: true,
         items: { select: { kind: true, amount: true } },
@@ -131,10 +140,7 @@ async function getAnnualPanelImpl(year: number): Promise<AnnualPanel> {
 
   const folha = zero();
   for (const run of payrolls) {
-    const total = run.items.reduce(
-      (s, i) => s + n(i.amount) * (i.kind === "DEDUCTION" ? -1 : 1),
-      0
-    );
+    const total = folhaLiquida(run.items);
     if (run.month >= 1 && run.month <= 12) folha[run.month - 1] += total;
   }
 
@@ -170,6 +176,7 @@ async function getAnnualPanelImpl(year: number): Promise<AnnualPanel> {
     outrasEntradas,
     despesas: series.despesas,
     folha,
+    percentualFolha: folha.map((f, i) => percentualFolha(f, series.faturamento[i])),
     trafego,
     comissao,
     resultado: series.resultado,

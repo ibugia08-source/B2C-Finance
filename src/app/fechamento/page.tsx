@@ -23,11 +23,12 @@ import { competenciaDaUrl } from "@/lib/competence";
  */
 export const dynamic = "force-dynamic";
 
-export default async function FechamentoPage({
-  searchParams,
-}: {
-  searchParams?: { mes?: string };
-}) {
+export default async function FechamentoPage(
+  props: {
+    searchParams?: Promise<{ mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("fechamento.fechar");
 
   const hoje = new Date();

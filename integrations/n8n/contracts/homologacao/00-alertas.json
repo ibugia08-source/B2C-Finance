@@ -1,0 +1,162 @@
+{
+  "name": "B2C Contratos HOMOLOG | 00 Alertas de falha | HOMOLOGAÇÃO",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "**HOMOLOGAÇÃO** — workflow de erro dos três workflows de contratos. Envia ao Finance só códigos (workflow, nó, código, HTTP). Nenhuma mensagem de erro, payload, documento, CPF ou token sai daqui.",
+        "height": 200,
+        "width": 380
+      },
+      "id": "nota-alertas",
+      "name": "Sobre os alertas",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "gatilho-erro",
+      "name": "Falha em workflow de contratos",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// HOMOLOGAÇÃO: ligar só depois do pré-voo (npm run homologacao:preflight) e dos testes de endpoint.\n// O executor Code do n8n NÃO tem o global URL (\"URL is not defined\", 21/10/2026): nada de new URL aqui.\nconst enabled = false;\nif (!enabled) return [];\nconst apiBase = 'https://configurar-finance-homologacao.invalid/api/v1/contract-automation';\n// Destino AUTORIZADO desta instância: o endereço HTTPS EXATO da homologação (o mesmo texto de apiBase).\nconst destinoAutorizado = 'https://configurar-finance-homologacao.invalid/api/v1/contract-automation';\n// O NOME do host não prova ambiente (Supabase/Vercel usam ids opacos). Aqui só se\n// recusa o que é certamente errado; a trava real é a resposta do Finance\n// (environment === 'staging'), que só sai com a homologação autorizada.\nconst hostsDeProducao = ['CONFIGURAR_HOST_DE_PRODUCAO'];\nconst m = /^https:\\/\\/([a-z0-9-]+(?:\\.[a-z0-9-]+)+)(\\/[A-Za-z0-9._~\\/-]*)?$/.exec(apiBase);\nif (!m || m[1].endsWith('.invalid')) throw new Error('HOST_NAO_CONFIGURADO');\nif (hostsDeProducao.includes(m[1])) throw new Error('HOST_DE_PRODUCAO');\nif (apiBase !== destinoAutorizado) throw new Error('HOST_NAO_AUTORIZADO');\nreturn [{json:{apiBase,protocolVersion:'1',environment:'homologacao'}}];"
+      },
+      "id": "config-alertas",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg=$input.first().json;\nconst e=$('Falha em workflow de contratos').first().json;\n\nconst nomeWf=String(e.workflow?.name||'');\nconst workflow=/Agentes/i.test(nomeWf)?'agentes':/Opera|Drive|Clicksign/i.test(nomeWf)?'operacoes':'agenda';\nconst noBruto=String(e.execution?.lastNodeExecuted||e.execution?.error?.node?.name||'desconhecido');\nconst node=noBruto.replace(/[^A-Za-zÀ-ÿ0-9 ._—-]/g,'').slice(0,80)||'desconhecido';\nconst msg=String(e.execution?.error?.message||'');\nconst http=Number(e.execution?.error?.httpCode||e.execution?.error?.cause?.status||0)||null;\n// Só CÓDIGOS dos próprios workflows (ex.: AMBIENTE_INCORRETO, LEASE_EXPIRED) ou HTTP_xxx; texto livre nunca sai.\nconst codigo=/^[A-Z][A-Z0-9_:.-]{2,79}$/.test(msg)?msg:(http?('HTTP_'+http):'ERRO_NAO_CLASSIFICADO');\nreturn [{json:{apiBase:cfg.apiBase,payload:{protocolVersion:'1',executionId:String(e.execution?.id||'sem-id').replace(/[^A-Za-z0-9._:-]/g,'').slice(0,100)||'sem-id',workflow,node,errorCode:codigo,httpStatus:(http&&http>=100&&http<=599)?http:null,environment:'homologacao'}}}];"
+      },
+      "id": "sanitizar",
+      "name": "Sanitizar alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.apiBase }}/alerts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-alert-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-alert-' + $json.payload.executionId + '-' + $json.payload.errorCode }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "registrar-alerta",
+      "name": "Registrar alerta no Finance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        120
+      ],
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_HOMOLOG_AGENDA",
+          "name": "B2C Contratos HOMOLOG Agenda"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Falha em workflow de contratos": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Sanitizar alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitizar alerta": {
+      "main": [
+        [
+          {
+            "node": "Registrar alerta no Finance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 300,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "id": null,
+  "versionId": null,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "b2cContracts": {
+      "version": "1",
+      "kind": "alertas",
+      "status": "HOMOLOG_DRAFT",
+      "environment": "homologacao",
+      "generatedBy": "integrations/n8n/scripts/build-contracts-homologacao.mjs"
+    }
+  }
+}

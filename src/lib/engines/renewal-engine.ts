@@ -285,10 +285,11 @@ export async function renovarCliente(
             // Mensalidade já existia (valor antigo): atualiza se ainda em aberto.
             const existing = await prisma.billing.findUnique({
               where: { id: billingId },
-              select: { paidTotal: true, status: true, amount: true },
+              select: { paidTotal: true, status: true, amount: true, contractObligationKey: true },
             });
             if (
               existing &&
+              !existing.contractObligationKey &&
               existing.status !== "CANCELED" &&
               n(existing.paidTotal) === 0 &&
               monthly != null &&
@@ -312,6 +313,7 @@ export async function renovarCliente(
         // nunca seria faturado (revisão adversarial 2026-08-13).
         const existingTcv = await prisma.billing.findFirst({
           where: {
+            isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
             clientId,
             competenceMonth: comp.month,
             competenceYear: comp.year,

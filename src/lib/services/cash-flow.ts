@@ -1,9 +1,9 @@
-import { prisma } from "@/lib/prisma";
-import { hojeCivil } from "@/lib/civil-date";
-import { toNumber as n } from "@/lib/format";
-import { BILLING_OPEN_STATUSES } from "@/lib/billing-status";
-import { escopoAtual, whereDaCobranca } from "@/lib/services/data-scope";
-import { toCompetence } from "@/lib/competence";
+import { escopoAtual } from "@/lib/services/data-scope";
+import {
+  composicaoDaProjecao, resumoDaComposicao, diasDaJanela,
+  DIA_DO_PAGAMENTO_DA_FOLHA as DIA_DA_FOLHA,
+  type ItemDaProjecao, type ProjecaoDeCaixa, type TipoDeItemDaProjecao,
+} from "@/lib/services/liquidity";
 
 /**
  * FLUXO DE CAIXA PROJETADO, DIA A DIA (F3.11 · ref. 01 §7.2; 02 §4.4).
@@ -51,6 +51,19 @@ import { toCompetence } from "@/lib/competence";
  *            linha aparece marcada como estimada. Inventar em silêncio
  *            seria pior; omitir a maior saída do mês, muito pior ainda.
  *
+ *  VENCIDAS  (Reestruturação 2026-12) despesa vencida ANTES da janela não
+ *            some mais: entra no primeiro dia, em linha própria ("Despesas
+ *            vencidas de meses anteriores" e "… neste mês"), pela mesma
+ *            função da visão "Todas as vencidas" de Contas a Pagar.
+ *
+ *  PASSIVOS  parcela mensal dos passivos financiados, uma a cada 30 dias de
+ *            janela (estimada) — a mesma regra que o /caixa sempre usou.
+ *
+ * FONTE ÚNICA: tudo isso é montado em `composicaoDaProjecao`
+ * (services/liquidity.ts), a mesma composição que o /caixa resume em linhas.
+ * Aqui ela só é distribuída dia a dia — por isso Caixa e Fluxo, na mesma
+ * janela, dão o mesmo número.
+ *
  * O LIMITE, dito na tela: a projeção conta o que JÁ EXISTE. Mensalidade que
  * ainda não foi gerada e aluguel do mês que vem que ninguém lançou não
  * entram. Ela é sistematicamente otimista nas saídas e pessimista nas
@@ -62,29 +75,15 @@ export const HORIZONTES = [7, 15, 30] as const;
 export type Horizonte = (typeof HORIZONTES)[number];
 export const HORIZONTE_PADRAO: Horizonte = 30;
 
-/** Teto por fonte. Acima disto a tela DIZ que truncou (nunca mente calada). */
-const TETO_POR_FONTE = 2000;
-
 /** Convenção do pagamento da folha, na falta de data prevista no cadastro. */
-export const DIA_DO_PAGAMENTO_DA_FOLHA = 5;
+export const DIA_DO_PAGAMENTO_DA_FOLHA = DIA_DA_FOLHA;
 
 export const AVISO_DA_PROJECAO =
-  "A projeção conta só o que já existe: cobrança emitida, despesa lançada, fatura fechada e folha aprovada. Mensalidade ainda não gerada e despesa recorrente que ninguém lançou não entram.";
+  "A projeção conta só o que já existe: cobrança emitida, despesa lançada (inclusive as vencidas de meses anteriores), fatura fechada, folha aprovada e parcelas de passivos. Mensalidade ainda não gerada e despesa recorrente que ninguém lançou não entram.";
 
-export type TipoDeLancamento = "COBRANCA" | "DESPESA" | "FATURA" | "FOLHA";
+export type TipoDeLancamento = TipoDeItemDaProjecao;
 
-export type LancamentoDoDia = {
-  id: string;
-  tipo: TipoDeLancamento;
-  descricao: string;
-  /** Positivo entra, negativo sai. */
-  valor: number;
-  /** Cobrança que já venceu (dentro da janela escolhida). */
-  atrasada?: boolean;
-  /** Data por convenção, não por cadastro (folha). */
-  estimada?: boolean;
-  href: string | null;
-};
+export type LancamentoDoDia = Omit<ItemDaProjecao, "dia">;
 
 export type DiaDoFluxo = {
   /** YYYY-MM-DD (dia ancorado em UTC, como todas as datas do banco). */
@@ -117,6 +116,11 @@ export type FluxoProjetado = {
   /** Alguma fonte bateu no teto de leitura — a tela avisa. */
   truncado: boolean;
   aviso: string;
+  /**
+   * Resumo em linhas da MESMA composição (igual ao /caixa na mesma janela):
+   * vencidas de meses anteriores em linha própria, passivos, folha…
+   */
+  resumo: ProjecaoDeCaixa;
 };
 
 export type OpcoesDoFluxo = {
@@ -149,164 +153,31 @@ function diasEntre(de: Date, ate: Date): string[] {
 const centavo = (v: number) => Math.round(v * 100) / 100;
 
 export async function fluxoProjetado(opcoes: OpcoesDoFluxo): Promise<FluxoProjetado> {
-  const de = new Date(
-    Date.UTC(opcoes.de.getUTCFullYear(), opcoes.de.getUTCMonth(), opcoes.de.getUTCDate())
-  );
-  const ate = new Date(
-    Date.UTC(opcoes.ate.getUTCFullYear(), opcoes.ate.getUTCMonth(), opcoes.ate.getUTCDate(), 23, 59, 59, 999)
-  );
-  // Dia da Bahia (o dia UTC depois das 21h já é amanhã e marcava "atrasada"
-  // a cobrança que vence hoje).
-  const hoje = diaDe(hojeCivil());
-
-  const escopo = await escopoAtual();
   // O recorte da URL só APERTA o recorte do usuário: quem enxerga uma agência
-  // não vê outra escolhendo na querystring (S8).
-  const escopoDaAgencia =
-    escopo.kind === "AGENCY"
-      ? { relationship: { agencyId: escopo.agencyId } }
-      : opcoes.agencyId
-        ? { relationship: { agencyId: opcoes.agencyId } }
-        : {};
+  // não vê outra escolhendo na querystring (S8) — regra aplicada na composição.
+  const escopo = await escopoAtual();
 
-  const [contas, cobrancas, despesas, faturas, folhas] = await Promise.all([
-    prisma.account.findMany({
-      where: { active: true, ...(opcoes.accountId ? { id: opcoes.accountId } : {}) },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, balance: true },
-    }),
-    prisma.billing.findMany({
-      where: {
-        ...whereDaCobranca(escopo),
-        ...escopoDaAgencia,
-        status: { in: [...BILLING_OPEN_STATUSES] },
-        dueDate: { gte: de, lte: ate },
-      },
-      orderBy: { dueDate: "asc" },
-      take: TETO_POR_FONTE,
-      select: {
-        id: true, description: true, amount: true, paidTotal: true, dueDate: true,
-        client: { select: { id: true, name: true } },
-      },
-    }),
-    prisma.transaction.findMany({
-      where: {
-        type: "despesa",
-        status: { in: ["pendente", "devendo"] },
-        // Despesa de fatura fica com a fatura (ver cabeçalho).
-        invoiceId: null,
-        ...(opcoes.accountId ? { accountId: opcoes.accountId } : {}),
-        OR: [
-          { dueDate: { gte: de, lte: ate } },
-          { dueDate: null, date: { gte: de, lte: ate } },
-        ],
-      },
-      orderBy: { dueDate: "asc" },
-      take: TETO_POR_FONTE,
-      select: {
-        id: true, description: true, amount: true, dueDate: true, date: true,
-        accountId: true,
-      },
-    }),
-    prisma.creditCardInvoice.findMany({
-      where: { status: { not: "paga" }, dueDate: { gte: de, lte: ate } },
-      orderBy: { dueDate: "asc" },
-      take: TETO_POR_FONTE,
-      select: {
-        id: true, dueDate: true, total: true, paid: true,
-        card: { select: { name: true, accountId: true } },
-      },
-    }),
-    prisma.payroll.findMany({
-      where: { status: "APPROVED" },
-      orderBy: [{ year: "asc" }, { month: "asc" }],
-      take: 24,
-      select: {
-        id: true, month: true, year: true,
-        items: { select: { amount: true, kind: true } },
-      },
-    }),
-  ]);
+  // FONTE ÚNICA (Reestruturação 2026-12): a mesma composição que o /caixa
+  // resume em linhas. Aqui ela só é distribuída dia a dia.
+  const comp = await composicaoDaProjecao({
+    de: opcoes.de,
+    ate: opcoes.ate,
+    accountId: opcoes.accountId ?? null,
+    agencyId: opcoes.agencyId ?? null,
+    escopo,
+  });
+  const { de, ate, truncado, contas } = comp;
 
-  const truncado =
-    cobrancas.length === TETO_POR_FONTE ||
-    despesas.length === TETO_POR_FONTE ||
-    faturas.length === TETO_POR_FONTE;
-
-  // Uma passada por fonte, tudo indexado por dia: nenhuma consulta dentro de
-  // laço, nenhuma leitura por linha da tabela.
+  // Uma passada, tudo indexado por dia: nenhuma consulta dentro de laço.
   const porDia = new Map<string, LancamentoDoDia[]>();
-  const empurra = (dia: string, l: LancamentoDoDia) => {
+  for (const item of comp.itens) {
+    const { dia, ...l } = item;
     const lista = porDia.get(dia);
     if (lista) lista.push(l);
     else porDia.set(dia, [l]);
-  };
-
-  for (const b of cobrancas) {
-    const saldo = centavo(n(b.amount) - n(b.paidTotal));
-    if (saldo <= 0) continue;
-    const dia = diaDe(b.dueDate);
-    empurra(dia, {
-      id: b.id,
-      tipo: "COBRANCA",
-      descricao: `${b.client?.name ?? "Cliente"} — ${b.description}`,
-      valor: saldo,
-      atrasada: dia < hoje,
-      href: b.client ? `/clientes/${b.client.id}?tab=cobrancas` : "/cobrancas",
-    });
   }
 
-  for (const d of despesas) {
-    const valor = centavo(n(d.amount));
-    if (valor <= 0) continue;
-    empurra(diaDe(d.dueDate ?? d.date), {
-      id: d.id,
-      tipo: "DESPESA",
-      descricao: d.description ?? "Despesa",
-      valor: -valor,
-      href: "/despesas",
-    });
-  }
-
-  for (const f of faturas) {
-    // Conta com recorte escolhido: fatura de cartão de OUTRA conta sai.
-    if (opcoes.accountId && f.card?.accountId !== opcoes.accountId) continue;
-    const saldo = centavo(n(f.total) - n(f.paid));
-    if (saldo <= 0) continue;
-    empurra(diaDe(f.dueDate), {
-      id: f.id,
-      tipo: "FATURA",
-      descricao: `Fatura ${f.card?.name ?? "do cartão"}`,
-      valor: -saldo,
-      href: "/cartoes",
-    });
-  }
-
-  for (const p of folhas) {
-    // Desconto (DEDUCTION) SUBTRAI do líquido — mesma conta do pagamento da
-    // folha (actions/payroll). Somar tudo projetava saída maior que a real.
-    const total = centavo(
-      p.items.reduce((s, i) => s + n(i.amount) * (i.kind === "DEDUCTION" ? -1 : 1), 0)
-    );
-    if (total <= 0) continue;
-    // Dia 5 do mês seguinte à competência (convenção declarada).
-    const pagamento = new Date(Date.UTC(p.year, p.month, DIA_DO_PAGAMENTO_DA_FOLHA));
-    const dia = diaDe(pagamento);
-    if (pagamento < de || pagamento > ate) continue;
-    // Recorte por conta: a folha não escolhe conta no cadastro, então ela só
-    // aparece no consolidado — filtrar por conta a esconderia sem dizer.
-    if (opcoes.accountId) continue;
-    empurra(dia, {
-      id: p.id,
-      tipo: "FOLHA",
-      descricao: `Folha de ${toCompetence(p.year, p.month)} (aprovada)`,
-      valor: -total,
-      estimada: true,
-      href: "/folha",
-    });
-  }
-
-  const saldoInicial = centavo(contas.reduce((s, c) => s + n(c.balance), 0));
+  const saldoInicial = comp.partida;
 
   let acumulado = saldoInicial;
   let totalEntradas = 0;
@@ -333,9 +204,7 @@ export async function fluxoProjetado(opcoes: OpcoesDoFluxo): Promise<FluxoProjet
     de,
     ate,
     saldoInicial,
-    contas: contas.map((c) => ({
-      accountId: c.id, nome: c.name, saldoAtual: centavo(n(c.balance)),
-    })),
+    contas,
     dias,
     totalEntradas,
     totalSaidas,
@@ -343,5 +212,6 @@ export async function fluxoProjetado(opcoes: OpcoesDoFluxo): Promise<FluxoProjet
     primeiroDiaNegativo,
     truncado,
     aviso: AVISO_DA_PROJECAO,
+    resumo: resumoDaComposicao(comp, diasDaJanela(de, ate)),
   };
 }

@@ -1,0 +1,286 @@
+{
+  "name": "B2C Contratos | 03 Drive Forms Clicksign e financeiro | RASCUNHO",
+  "nodes": [
+    {
+      "id": "044f25db-62d6-5094-8d05-8f18140fc919",
+      "name": "Sobre operações",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -350
+      ],
+      "parameters": {
+        "content": "## B2C Contratos — RASCUNHO\nBackend novo ainda precisa ser implementado no VS Code. Não publicado. Configuração.enabled=false impede chamadas inclusive em execução manual.\nCredenciais são referências, sem segredos. Não usar token de Telegram nem credencial de produção para teste de assinatura.\nEspecificação: 03-CONTRATO-DE-INTEGRACAO.md. Owner, permissões, aprovação e idempotência são verificados pelo Finance.",
+        "width": 650,
+        "height": 300,
+        "color": 5
+      }
+    },
+    {
+      "id": "3624ea6d-d2f1-53c5-9818-6ce3d0656319",
+      "name": "Efeitos e aprovação",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -400
+      ],
+      "parameters": {
+        "content": "## Adaptadores protegidos no Finance\nForms: uma página por tarefa, cursor e deduplicação.\nDrive: pasta por cliente, IDs persistentes e artefatos por versão.\nRenderização: submit/callback; sem prender função Vercel.\nClicksign: passos separados; aprovação humana/hash obrigatórios em cada passo.\nAssinatura completa depende de todos os signatários; PDF/evidências são arquivados.\nFinanceiro: vincular cronograma aprovado; nunca marcar pagamento.\nTimeout externo ambíguo → reconciliação, nunca duplicar envio.",
+        "width": 850,
+        "height": 320,
+        "color": 5
+      }
+    },
+    {
+      "id": "4dbfd40d-d796-58a4-b77b-82baab64925e",
+      "name": "Agenda",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -300,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/1 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1928f90f-fa18-510b-8849-39ec9f7ea5ff",
+      "name": "Teste manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bfe12215-d673-53a3-bfe0-196ff3128eb4",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Rascunho: habilitar somente após backend, credenciais e homologação.\nconst enabled = false;\nif (!enabled) return [];\nreturn [{json:{apiBase:'https://finance.b2cgestao.com.br/api/v1/contract-automation',protocolVersion:'1'}}];"
+      }
+    },
+    {
+      "id": "c54ca79f-7944-57b2-b656-2ab2eb1ddd28",
+      "name": "Reservar operação",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tasks/claim' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-claim-operation-' + $workflow.id + '-' + $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({protocolVersion:'1',channel:'OPERATION',executionId:String($execution.id),leaseSeconds:600}) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_OPERACOES",
+          "name": "B2C Contratos Operações"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "73095d7d-6aa9-5bc5-8c68-06d1d1b2adee",
+      "name": "Validar operação permitida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        470,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nif(r.success!==true || !r.data || !Object.prototype.hasOwnProperty.call(r.data,'task')) throw new Error('INVALID_CLAIM_RESPONSE');\nconst t=r.data.task; if(t===null) return [];\nif(!t || !/^[A-Za-z0-9_-]{1,128}$/.test(t.id) || typeof t.leaseToken!=='string' || t.leaseToken.length<16 || t.channel!=='OPERATION' || ![\"forms_sync_page\", \"drive_ensure_folder\", \"document_render_submit\", \"document_render_collect\", \"drive_archive_artifact\", \"clicksign_create_envelope\", \"clicksign_add_document\", \"clicksign_add_signer\", \"clicksign_add_requirement\", \"clicksign_activate\", \"clicksign_notify\", \"clicksign_process_event\", \"clicksign_collect_artifacts\", \"finance_link_schedule\", \"legal_research\"].includes(t.kind)) throw new Error('INVALID_TASK');\nif(!Number.isFinite(Date.parse(t.leaseExpiresAt)) || Date.parse(t.leaseExpiresAt)<=Date.now()) throw new Error('LEASE_EXPIRED');\nreturn [{json:t}];"
+      }
+    },
+    {
+      "id": "18902638-43f4-5d7c-8670-0dc782f19a57",
+      "name": "Executar passo idempotente no Finance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        710,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tasks/' + $('Validar operação permitida').first().json.id + '/execute' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-operation-' + $json.id + '-' + $json.attempt }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({protocolVersion:'1',leaseToken:$json.leaseToken}) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_OPERACOES",
+          "name": "B2C Contratos Operações"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "a416e0f3-d311-5db2-ad58-7655cf5301c2",
+      "name": "Resumo da operação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        950,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json; if(r.success!==true || !['COMPLETED','WAITING_EXTERNAL','NEEDS_RECONCILIATION','RETRY_SCHEDULED','NEEDS_ATTENTION'].includes(r.data?.taskState)) throw new Error('INVALID_OPERATION_RESULT'); return [{json:{taskState:r.data.taskState}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Agenda": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teste manual": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Reservar operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar operação": {
+      "main": [
+        [
+          {
+            "node": "Validar operação permitida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar operação permitida": {
+      "main": [
+        [
+          {
+            "node": "Executar passo idempotente no Finance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar passo idempotente no Finance": {
+      "main": [
+        [
+          {
+            "node": "Resumo da operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 300
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "b2cContracts": {
+      "version": "1",
+      "kind": "operation-worker",
+      "status": "DRAFT_BACKEND_REQUIRED",
+      "generatedBy": "n8n/build_package.py"
+    }
+  }
+}

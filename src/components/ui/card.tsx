@@ -1,15 +1,18 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * CARD — refino dez/2026: raio de card (12px), borda sutil, sombra mínima
+ * (elev-1) e padding uniforme de 20px (sm+) / 16px no celular. Sem
+ * variante responsiva de `pt`: o `p-*` de quem chama tem de vencer inteiro.
+ * Sem hover-lift por padrão: card estático não sugere clique.
+ */
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        // Geometria editorial: cards em 16px, borda 1px discreta, sem sombra
-        // pesada. Sem hover-lift por padrão: card estático não sugere clique;
-        // cards clicáveis adicionam o próprio hover (ex.: StatCard com href).
-        "rounded-2xl border bg-card text-card-foreground shadow-sm transition-shadow duration-200",
+        "rounded-card border border-border bg-card text-card-foreground elev-1 transition-shadow duration-base",
         className
       )}
       {...props}
@@ -20,20 +23,20 @@ Card.displayName = "Card";
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("flex flex-col space-y-1.5 p-3 sm:p-4 md:p-6", className)} {...props} />
+    <div ref={ref} className={cn("flex flex-col gap-1 p-4 sm:p-5", className)} {...props} />
   )
 );
 CardHeader.displayName = "CardHeader";
 
 const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLHeadingElement>>(
   ({ className, ...props }, ref) => (
-    <h3 ref={ref} className={cn("text-base sm:text-lg font-semibold leading-none tracking-tight", className)} {...props} />
+    <h3 ref={ref} className={cn("text-emphasis font-semibold leading-6 tracking-[-0.01em]", className)} {...props} />
   )
 );
 CardTitle.displayName = "CardTitle";
 
 const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn("p-3 sm:p-4 md:p-6 pt-0", className)} {...props} />
+  ({ className, ...props }, ref) => <div ref={ref} className={cn("px-4 pb-4 pt-0 sm:px-5 sm:pb-5", className)} {...props} />
 );
 CardContent.displayName = "CardContent";
 

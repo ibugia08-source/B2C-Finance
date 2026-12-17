@@ -129,6 +129,8 @@ async function getPeriodRevenueImpl(
           where: {
             revenueType: "TCV",
             status: { not: "CANCELED" },
+            // Parcela de acordo liquida dívida antiga: não é faturamento novo.
+            recognitionMode: "REVENUE",
             OR: months.map(({ y, m }) => ({ competenceYear: y, competenceMonth: m })),
             ...(Object.keys(entity).length ? { client: entity } : {}),
           },
@@ -141,6 +143,7 @@ async function getPeriodRevenueImpl(
           where: {
             revenueType: { notIn: ["MRR", "TCV"] },
             status: { not: "CANCELED" },
+            recognitionMode: "REVENUE",
             OR: months.map(({ y, m }) => ({ competenceYear: y, competenceMonth: m })),
             ...(Object.keys(entity).length ? { client: entity } : {}),
           },
@@ -369,11 +372,15 @@ async function getReceiptsSummaryImpl(
   ]);
 
   // Faturamento total previsto do período: Σ cobranças da competência,
-  // exceto canceladas (inclui pagas e em aberto).
+  // exceto canceladas (inclui pagas e em aberto). Fonte única (§4.1 do plano
+  // de reestruturação): sem renegociadas (a dívida mudou para o acordo) e
+  // sem parcelas de acordo (SETTLEMENT_ONLY não é receita nova) — o mesmo
+  // `esperado` de src/lib/metrics/recebimentos-mes.ts.
   const expectedAgg = months.length
     ? await prisma.billing.aggregate({
         where: {
-          status: { not: "CANCELED" },
+          status: { notIn: ["CANCELED", "RENEGOTIATED"] },
+          recognitionMode: "REVENUE",
           OR: months.map(({ y, m }) => ({ competenceYear: y, competenceMonth: m })),
           ...(clientFilter as any),
         },

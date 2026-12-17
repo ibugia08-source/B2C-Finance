@@ -1,4 +1,4 @@
-import dynamicImport from "next/dynamic";
+import { SaldoChart } from "./saldo-chart-loader";
 import { PageHeader } from "@/components/page-header";
 import { MetricCard } from "@/components/metric-card";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,6 +6,8 @@ import { SavedViews } from "@/components/saved-views";
 import { requirePagePermission } from "@/lib/auth/viewer";
 import { prisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/format";
+import { hojeCivil } from "@/lib/civil-date";
+import Link from "next/link";
 import { escopoAtual } from "@/lib/services/data-scope";
 import { filtroLembradoDoFluxo } from "@/lib/actions/fluxo";
 import {
@@ -15,11 +17,6 @@ import { EstadoDaTela, ValorAusente } from "@/components/ui/estado";
 import { FiltrosDoFluxo } from "./filtros";
 import { DiasDoFluxo } from "./dias-table";
 import { rotuloDoDia } from "./rotulo";
-
-const SaldoChart = dynamicImport(
-  () => import("./saldo-chart").then((m) => m.SaldoChart),
-  { ssr: false }
-);
 
 /**
  * FLUXO DE CAIXA PROJETADO (F3.11 v2 · ref. 01 §7.2; 02 §4.4).
@@ -46,10 +43,12 @@ type Params = {
   agencia?: string;
 };
 
-/** Meia-noite UTC: as datas do banco são ancoradas em UTC (F0.4). */
+/**
+ * Hoje (dia civil da Bahia) à meia-noite UTC — o MESMO "hoje" do /caixa
+ * (antes era o dia UTC, que depois das 21h já é amanhã e deslocava a janela).
+ */
 function hojeUTC(): Date {
-  const a = new Date();
-  return new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()));
+  return hojeCivil();
 }
 
 function dataDaUrl(v: string | undefined): Date | null {
@@ -60,11 +59,12 @@ function dataDaUrl(v: string | undefined): Date | null {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export default async function FluxoPage({
-  searchParams,
-}: {
-  searchParams?: Params;
-}) {
+export default async function FluxoPage(
+  props: {
+    searchParams?: Promise<Params>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("caixa.visualizar");
 
   // Sem filtro na URL, a tela abre onde a pessoa parou (SavedView).
@@ -220,7 +220,7 @@ export default async function FluxoPage({
           value={formatBRL(f.totalSaidas)}
           basis="caixa"
           tone="negative"
-          help="Despesas não pagas e faturas de cartão com vencimento no período, mais a folha aprovada cujo pagamento cai na janela. A compra do cartão não é contada junto com a fatura dela."
+          help="Despesas não pagas e faturas de cartão com vencimento no período, as despesas vencidas antes dele (linha própria no primeiro dia), a folha aprovada cujo pagamento cai na janela e as parcelas de passivos. A compra do cartão não é contada junto com a fatura dela. Mesma composição do Caixa."
         />
         <MetricCard
           title="Saldo ao fim do período"
@@ -231,9 +231,28 @@ export default async function FluxoPage({
         />
       </div>
 
+      {f.resumo.despesasVencidasMesesAnteriores + f.resumo.despesasVencidasNoMes > 0 ? (
+        <p className="mb-4 rounded-card border border-warning/30 bg-warning-soft px-3 py-2.5 text-dense text-warning-ink">
+          <strong className="font-medium">
+            Entram no primeiro dia, em linha própria:{" "}
+            {f.resumo.quantidadeVencidasMesesAnteriores > 0 &&
+              `${formatBRL(f.resumo.despesasVencidasMesesAnteriores)} de despesas vencidas de meses anteriores (${f.resumo.quantidadeVencidasMesesAnteriores})`}
+            {f.resumo.quantidadeVencidasMesesAnteriores > 0 && f.resumo.quantidadeVencidasNoMes > 0 && " e "}
+            {f.resumo.quantidadeVencidasNoMes > 0 &&
+              `${formatBRL(f.resumo.despesasVencidasNoMes)} vencidas neste mês (${f.resumo.quantidadeVencidasNoMes})`}
+            .
+          </strong>{" "}
+          Elas continuam devidas até serem pagas ou canceladas — é a mesma conta do Caixa.{" "}
+          <Link href="/despesas?status=todas_vencidas" className="underline underline-offset-2">
+            Ver todas as vencidas
+          </Link>
+          .
+        </p>
+      ) : null}
+
       <Card className="mb-4">
         <CardContent className="p-4">
-          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
             Saldo projetado dia a dia
           </p>
           <SaldoChart dados={serie} primeiroNegativo={f.primeiroDiaNegativo} />

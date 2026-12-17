@@ -47,6 +47,8 @@ import {
 } from "./detail-panels";
 import { MonthFilter } from "./month-filter";
 import { PersonalDashboard } from "./personal-dashboard";
+import { InicioPainel } from "./inicio-painel";
+import { montarInicio } from "@/lib/services/inicio";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -237,6 +239,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
     }).format(new Date())
   );
   const setup = await mostrarSetup();
+  const inicio = await montarInicio();
   const saudacao = hourSP < 12 ? "Bom dia" : hourSP < 18 ? "Boa tarde" : "Boa noite";
   const firstName = (viewer.name ?? "").trim().split(/\s+/)[0] ?? "";
 
@@ -244,7 +247,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
     <div>
       <PageHeader
         title={firstName ? `${saudacao}, ${firstName}` : saudacao}
-        description={`O essencial do mês — números oficiais, alertas e tendência · ${periodLabel(period)}`}
+        description="Início — recebimentos, atrasados, vencimentos de hoje, contas, folha e alertas; cada número abre a lista que o forma"
       />
 
       {/* Primeiro uso (02 §3): a lista fica na home ATÉ o sistema estar
@@ -253,6 +256,15 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           Virou caminho crítico com a decisão 19.32: o sistema entra em
           produção vazio, e esta é a porta de entrada dos dados. */}
       {setup ? <SetupChecklist estado={setup} /> : null}
+
+      {/* ===== INÍCIO (Fase 3, plano §6.2) — o que o Israel pede todo dia,
+          sempre no mês corrente; cada número abre a lista que o forma.
+          Os blocos de análise (com o filtro de período) seguem abaixo. */}
+      <InicioPainel d={inicio} />
+
+      <h2 className="mb-3 mt-8 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+        Análise do período
+      </h2>
 
       <div className="mb-3 print:hidden flex items-center justify-between gap-3 flex-wrap">
         <SavedViews module="dashboard" />
@@ -272,7 +284,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           esperado" e "Renovações esperadas" moram nos Indicadores do mês
           (decisão do dono, 25/09/2026). */}
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
           Decidir · {periodLabel(period)}
         </h2>
         {/* 02 §5.1: "Cabeçalho explicita o modo temporal". O painel mistura
@@ -350,7 +362,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           metrica="liquidez_disponivel"
           hint={
             liquidez.compromissos > 0
-              ? `${formatBRL(liquidez.compromissos)} de compromisso imediato · projeção 30d: ${formatBRL(liquidez.projecao30d)}`
+              ? `${formatBRL(liquidez.compromissos)} em contas vencidas + vencendo em ${liquidez.janelaDias} dias · projeção 30d: ${formatBRL(liquidez.projecao30d)}`
               : `Projeção 30 dias: ${formatBRL(liquidez.projecao30d)}`
           }
           help={`Saldo das contas ativas de hoje, MENOS os compromissos imediatos — as contas a pagar já vencidas e as que vencem nos próximos ${liquidez.janelaDias} dias. É este número que responde "posso gastar?", não o saldo bruto. A projeção de 30 dias acrescenta as cobranças que vencem no período e subtrai as contas a pagar do mesmo prazo.`}
@@ -437,7 +449,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           "Esperado × Recebido × Despesas" e o Resumo do mês; entraram a
           evolução de MRR × TCV (3/6/12 meses) e, ao longo do ano, clientes
           ativos, churn (com R$ perdido no tooltip) e ticket médio. */}
-      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Entender · {selectedYear}
       </h2>
       <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -512,7 +524,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           Resultado. Antes desta tarefa os dois apareciam de novo aqui, o
           que é exatamente o "mesmo número com dois rótulos" que §5.5
           proíbe. */}
-      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-3 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Indicadores do mês
       </h2>
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -545,7 +557,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           value={ticketMedioGeral == null ? "—" : formatBRL(ticketMedioGeral)}
           help={metrics.ticket_medio.spec.formulaDescription}
           hint={`${clientsBlock.ativos} ativo(s)`} />
-        <SecondaryStat label="% Folha no faturamento" value={folhaPct == null ? "—" : `${folhaPct}%`}
+        <SecondaryStat label="% Folha no faturamento" value={folhaPct == null ? "Não calculável" : `${folhaPct}%`}
           help={metrics.percentual_folha.spec.formulaDescription}
           tone={folhaPct == null ? "default" : folhaPct > 40 ? "neg" : folhaPct > 25 ? "warn" : "pos"} />
         <SecondaryStat label="Faturamento total esperado" value={formatBRL(faturamentoTotalEsperado)}
@@ -639,7 +651,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
           </div>
 
           {/* ===== Análises complementares ===== */}
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-3">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground mb-3">
             Análises complementares · {periodLabel(period)}
           </h2>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -665,9 +677,7 @@ async function DashboardPageInner({ searchParams }: { searchParams?: Search }) {
 }
 
 // T7 — o p95 desta tela é medido contra o orçamento de 03 §4.7.
-export default async function DashboardPage(
-  ...args: Parameters<typeof DashboardPageInner>
-) {
+export default async function DashboardPage(props: { searchParams: Promise<Search> }) {
   const { medir } = await import("@/lib/observability");
-  return medir("page:dashboard", () => DashboardPageInner(...args));
+  return medir("page:dashboard", async () => DashboardPageInner({ searchParams: await props.searchParams }));
 }

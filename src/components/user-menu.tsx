@@ -1,8 +1,10 @@
 "use client";
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { clearAllPendingChats } from "@/lib/privacy/pending-chat";
 import { logoutAction } from "@/lib/actions/auth";
-import { LogOut } from "lucide-react";
+import { LogOut, Sparkles } from "lucide-react";
+import { abrirTourNovidades } from "./tour-novidades";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
 
 export function UserMenu({
@@ -29,7 +31,7 @@ export function UserMenu({
       <div className="flex items-center gap-1.5">
         <div
           title={`${user.name} · ${user.email}`}
-          className="h-8 w-8 shrink-0 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-caption font-semibold text-accent-foreground"
         >
           {initials || "U"}
         </div>
@@ -37,11 +39,22 @@ export function UserMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 min-h-0 min-w-0 shrink-0"
+          className="h-8 w-8 shrink-0 max-md:min-h-0 max-md:min-w-0"
+          title="Ver novidades"
+          aria-label="Ver novidades"
+          onClick={abrirTourNovidades}
+        >
+          <Sparkles className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0 max-md:min-h-0 max-md:min-w-0"
           title="Sair"
           aria-label="Sair"
           disabled={pending}
-          onClick={() => start(() => logoutAction())}
+          onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
         >
           <LogOut className="h-4 w-4" />
         </Button>
@@ -66,7 +79,7 @@ export function UserMenu({
         size="icon"
         title="Sair"
         disabled={pending}
-        onClick={() => start(() => logoutAction())}
+        onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
       >
         <LogOut className="h-4 w-4" />
       </Button>

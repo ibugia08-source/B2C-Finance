@@ -34,13 +34,43 @@ export function ultimaMigration(raiz = RAIZ) {
   return nomes.sort().at(-1) ?? null;
 }
 
+/**
+ * Carga do banco FICTÍCIO no preview de demonstração. Todas as travas:
+ * B2C_DEMO_CARGA=sim, B2C_BANCO_FICTICIO=sim, VERCEL_ENV=preview, banco Neon
+ * (a produção usa Supabase) e ref diferente de main.
+ */
+export function cargaDemoPermitida(env) {
+  if (env.B2C_DEMO_CARGA !== "sim" || env.B2C_BANCO_FICTICIO !== "sim") return false;
+  if (env.VERCEL_ENV !== "preview" || env.APP_ENV === "production") return false;
+  if ((env.VERCEL_GIT_COMMIT_REF ?? "") === "main") return false;
+  try {
+    return new URL(env.POSTGRES_PRISMA_URL ?? "").hostname.toLowerCase().endsWith(".neon.tech");
+  } catch {
+    return false;
+  }
+}
+
 /** Passos do build para este ambiente. Lança erro se o pulo não for seguro. */
 export function planoDeBuild(env, ultima) {
+  // TRAVA DA BRANCH DE REESTRUTURAÇÃO (dez/2026): a integração Git da Vercel
+  // pode criar preview a cada push. Um preview desta branch rodaria
+  // prisma migrate deploy + bootstrap no banco configurado para Preview,
+  // que pode ser o de PRODUÇÃO. Enquanto o Israel não aprovar o deploy,
+  // nenhum build da Vercel desta branch toca banco: o build é recusado.
+  // Depois do merge na main o ref deixa de casar e o build volta ao normal.
+  const ref = (env.VERCEL_GIT_COMMIT_REF ?? "").trim();
+  if (env.VERCEL && /^reestruturacao-/.test(ref) && env.B2C_PERMITIR_BUILD_REESTRUTURACAO !== "sim") {
+    throw new Error(
+      `Build da branch ${ref} recusado na Vercel: a reestruturação ainda não foi aprovada para deploy. Para um preview com banco de DEV, defina B2C_PERMITIR_BUILD_REESTRUTURACAO=sim só no ambiente Preview, apontando POSTGRES_* para o banco de desenvolvimento.`
+    );
+  }
   const pulo = (env.B2C_SKIP_DB_STEPS ?? "").trim();
   if (!pulo) {
     return {
       pulaBanco: false,
-      passos: [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]],
+      passos: cargaDemoPermitida(env)
+        ? [["prisma", "generate"], ["tsx", "scripts/demo-preparo.ts"], ["prisma", "migrate", "deploy"], ["tsx", "scripts/demo-carga.ts"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]]
+        : [["prisma", "generate"], ["prisma", "migrate", "deploy"], ["tsx", "prisma/bootstrap.ts"], ["next", "build"]],
     };
   }
   if (!/^\d{14}_[a-z0-9_]+$/.test(pulo)) {

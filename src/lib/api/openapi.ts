@@ -5,6 +5,7 @@ import { CLIENT_STATUSES } from "./v1/common";
 import { RECEIVABLE_STATUSES } from "./v1/receivables";
 import { EXPENSE_STATUSES } from "./v1/expenses";
 import { UPSELL_STATUSES } from "./v1/upsells";
+import { AI_KINDS, ALLOWED_MODELS, LEASE_SECONDS, OPERATION_KINDS, PROTOCOL_VERSION } from "@/lib/contract-automation/catalog";
 
 /**
  * ESPECIFICAÇÃO OPENAPI 3.1 DA API V1 (28/09/2026) — fonte única.
@@ -128,6 +129,8 @@ const SCHEMAS: Record<string, Obj> = {
               "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "unprocessable",
               "duplicate", "possible_duplicate", "invalid_state", "competence_closed", "retroactive_requires_confirmation",
               "identity_not_found", "invalid_identity", "user_forbidden", "agency_scope_not_supported",
+              "protocol_unsupported", "lease_conflict", "lease_expired", "stale_version", "channel_mismatch",
+              "context_mismatch", "context_too_large", "result_conflict",
             ],
           }),
           message: str("Mensagem em português para humanos."),
@@ -239,9 +242,15 @@ const SCHEMAS: Record<string, Obj> = {
     status: str("Status com `vencida` derivada.", { enum: ["pendente", "pago", "cancelado", "devendo", "reembolsado", "vencida"] }),
     rawStatus: str("Status gravado."),
     category: nuloRef("Ref"), type: nulo(str("FIXED, VARIABLE, PAYROLL, TAX, TOOL, ADS, LOAN, CARD, OTHER.")),
-    recurrence: nulo(str()), recurring: bool(), paymentMethod: str(),
+    recurrence: nulo(str()), recurring: bool(),
+    paymentMethod: str("Forma de pagamento (`origin`): cartao, pix, debito, boleto ou dinheiro."),
     client: nuloRef("Ref"), account: nuloRef("Ref"),
     createdAt: str(undefined, { format: "date-time" }),
+    paidAt: nulo(data("Data do pagamento (12/2026). null = não paga ou paga antes do campo existir.")),
+    paidAmount: dinheiro("Total já pago (parcial acumulado; paga sem registro = valor cheio)."),
+    openAmount: dinheiro("Saldo em aberto (valor − pago). 0 para paga/cancelada."),
+    partiallyPaid: bool("Em aberto com pagamento parcial."),
+    supplier: nulo(str("Fornecedor (texto livre).")),
   }),
   Upsell: obj({
     id: str(), title: nulo(str()), client: ref("Ref"), value: dinheiro("Valor potencial."),
@@ -263,7 +272,7 @@ const SCHEMAS: Record<string, Obj> = {
       type: "object",
       additionalProperties: ref("Metric"),
       description:
-        "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha.",
+        "faturamento_total, mrr_oficial, tcv_faturado, tcv_vendido, receita_extra_reconhecida, faturamento_esperado, recebido_competencia, em_aberto, vencido, resultado_mes, margem_gerencial, percentual_recorrencia, percentual_realizacao, clientes_ativos, novos_clientes, churn_quantidade, churn_valor, churn_rate, ticket_medio, custo_por_cliente, percentual_folha. Fonte única de recebimentos (adicionadas em dez/2026): esperado_competencia, recebido_referente_mes, recebido_no_mes, recuperacao, adiantamentos, outros_recebimentos, recebido_caixa. faturamento_esperado e recebido_competencia são legadas e mantêm o valor de sempre (ver docs/API.md).",
     },
   }),
   CashSummary: obj({
@@ -273,8 +282,23 @@ const SCHEMAS: Record<string, Obj> = {
     projection: obj({
       horizonDays: int(), startingBalance: dinheiro(), receivable: dinheiro(),
       overdueReceivableNotIncluded: dinheiro("A receber vencido — informado, fora da projeção."),
-      payable: dinheiro(), financedLiabilities: dinheiro(), projectedBalance: dinheiro(),
+      payable: dinheiro("Tudo o que sai no horizonte: despesas vencidas (qualquer mês) e da janela, faturas e folha aprovada."),
+      financedLiabilities: dinheiro(), projectedBalance: dinheiro(),
+      overdueExpensesPreviousMonths: dinheiro("Despesas vencidas de meses anteriores, não pagas (saldo). Linha própria (12/2026)."),
+      overdueExpensesCurrentMonth: dinheiro("Despesas vencidas neste mês, antes de hoje (saldo)."),
+      expensesInWindow: dinheiro("Despesas que vencem de hoje até o fim do horizonte (saldo)."),
+      cardInvoices: dinheiro("Faturas de cartão no horizonte (total − pago)."),
+      approvedPayroll: dinheiro("Folha aprovada cujo pagamento (dia 5 do mês seguinte, estimado) cai no horizonte."),
     }),
+    commitmentLabel: str("Rótulo do compromisso: \"Contas vencidas + vencendo em N dias\" (12/2026)."),
+    overdueExpenses: obj(
+      {
+        count: int(), amount: dinheiro("Mesmo total de GET /expenses/overdue."),
+        previousMonths: obj({ count: int(), amount: dinheiro() }),
+      },
+      undefined,
+      { description: "Parte vencida do compromisso (12/2026)." }
+    ),
     month: obj({
       competence: str(), inflows: dinheiro(), outflows: dinheiro(), realizedBalance: dinheiro(), expectedBalance: dinheiro(),
       projection30: dinheiro(), projection60: dinheiro(), projection90: dinheiro(),
@@ -335,6 +359,12 @@ const SCHEMAS: Record<string, Obj> = {
     },
     ["competence", "closing"]
   ),
+  PaidMissingItem: obj({
+    clientId: str(), name: str(), modality: nulo(str(undefined, { enum: ["MRR", "TCV", null] })),
+    displayName: str("\"TCV - Nome\" / \"MRR - Nome\"."),
+    amount: dinheiro("Soma das cobranças do mês."), paid: dinheiro("Quanto já entrou."), open: dinheiro("Saldo em aberto."),
+    dueDate: nulo(data("Vencimento (o mais cedo em aberto, para quem falta).")),
+  }),
   SearchResult: obj({
     type: { const: "client" },
     id: str(), name: str(), legalName: nulo(str()),
@@ -763,8 +793,9 @@ const EX_CLIENTE = {
 const PATHS: Record<string, Obj> = {
   "/health": op({
     id: "getHealth", tag: "Sistema", summary: "Saúde da API e da credencial", scope: null,
-    ok: sucesso(obj({ status: { const: "ok" }, apiVersion: { const: "v1" }, database: str() }), {
-      exemplo: { status: "ok", apiVersion: "v1", database: "ok" },
+    description: "`environment` é o ambiente EFETIVO (local | staging | production): homologação só aparece com a configuração explícita dos recursos autorizados.",
+    ok: sucesso(obj({ status: { const: "ok" }, apiVersion: { const: "v1" }, database: str(), environment: { enum: ["local", "staging", "production"] } }), {
+      exemplo: { status: "ok", apiVersion: "v1", database: "ok", environment: "production" },
     }),
   }),
   "/me": op({
@@ -895,7 +926,7 @@ const PATHS: Record<string, Obj> = {
   }),
   "/expenses": op({
     id: "listExpenses", tag: "Despesas", summary: "Despesas", scope: "expenses.read",
-    description: "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje.",
+    description: "Período pela data do lançamento (padrão: mês atual). `vencida` = pendente com vencimento antes de hoje, NO PERÍODO — para todas as vencidas de qualquer mês, use `GET /expenses/overdue`. Sem `status`, as canceladas ficam de fora (peça `status=cancelado`).",
     params: [
       q("status", str(undefined, { enum: [...EXPENSE_STATUSES] }), "Status."),
       q("dateFrom", data(), "Lançamento a partir de (junto com dateTo)."),
@@ -904,6 +935,23 @@ const PATHS: Record<string, Obj> = {
       ...PAG,
     ],
     ok: sucesso(arr(ref("Expense")), { lista: true, metaExtra: obj({ window: { type: "object" }, totalAmount: dinheiro() }, ["totalAmount"]) }),
+  }),
+  "/expenses/overdue": op({
+    id: "listOverdueExpenses", tag: "Despesas", summary: "Todas as despesas vencidas (qualquer mês)", scope: "expenses.read",
+    description:
+      "Despesas em aberto (pendente/devendo) com vencimento antes de hoje (dia civil, America/Bahia), de QUALQUER mês — sem o limite de mês de `GET /expenses`. Fora: paga, cancelada e compra de cartão já numa fatura (é paga pela fatura). Valor = saldo (parcial descontado). Mesma função da visão \"Todas as vencidas\" de Contas a Pagar e da linha de vencidas do Caixa: `meta.totals.openAmount` = `overdueExpenses.amount` de `/cash/summary`. Ordem: vencimento mais antigo primeiro.",
+    params: [...PAG],
+    ok: sucesso(arr({ allOf: [ref("Expense"), obj({ previousMonth: bool("Venceu antes do mês corrente.") })] }), {
+      lista: true,
+      metaExtra: obj({
+        asOf: data(),
+        totals: obj({
+          count: int(), openAmount: dinheiro(),
+          previousMonths: obj({ count: int(), openAmount: dinheiro() }),
+          currentMonth: obj({ count: int(), openAmount: dinheiro() }),
+        }),
+      }),
+    }),
   }),
   "/expenses/{id}": op({
     id: "getExpense", tag: "Despesas", summary: "Despesa", scope: "expenses.read", notFound: true,
@@ -943,6 +991,85 @@ const PATHS: Record<string, Obj> = {
     description: "Fechamento, indicadores, carteira por status NA competência, recebimentos e despesas. Competências passadas mostram o que valia nelas.",
     params: [refParam("Competence")],
     ok: sucesso(ref("MonthlyReport"), { metaExtra: obj({ omittedSections: arr(str()) }) }),
+  }),
+  // ----- F5 (12/2026): listas no formato do Israel, só leitura -----
+  "/reports/recebimentos-mes": op({
+    id: "getMonthReceiptsList", tag: "Relatórios", summary: "Recebimentos do mês (lista do Israel)", scope: "reports.read",
+    description:
+      "Os seis números da Gestão do Mês, na ordem do Israel: esperado, recebido referente ao mês, recuperação de inadimplentes, outros recebimentos, inadimplentes e ainda aberto. Fonte única de recebimentos (mesmo número da tela, do relatório `recebimentos-mensal` e de `data.receivables.receipts` em `/reports/monthly`). `text` = texto do botão \"Copiar lista\". **Também exige** `receivables.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str("AAAA-MM."), label: str("Ex.: dezembro/2026."),
+      lines: arr(obj({
+        key: str(undefined, { enum: ["esperado", "recebidoReferenteAoMes", "recuperacaoInadimplentes", "outrosRecebimentos", "inadimplentes", "aindaAberto"] }),
+        label: str(), value: dinheiro(),
+      })),
+      text: str("Lista pronta para colar no WhatsApp/Telegram."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        lines: [
+          { key: "esperado", label: "Esperado", value: 42000 },
+          { key: "recebidoReferenteAoMes", label: "Recebido referente ao mês", value: 30500 },
+          { key: "recuperacaoInadimplentes", label: "Recuperação de inadimplentes", value: 1200 },
+          { key: "outrosRecebimentos", label: "Outros recebimentos", value: 0 },
+          { key: "inadimplentes", label: "Inadimplentes", value: 3500 },
+          { key: "aindaAberto", label: "Ainda aberto", value: 8000 },
+        ],
+        text: "Recebimentos — dezembro/2026\n\nEsperado: R$ 42.000,00\n…",
+      },
+    }),
+  }),
+  "/reports/clientes-ativos": op({
+    id: "getActiveClientsList", tag: "Relatórios", summary: "Clientes ativos do mês (TCV - / MRR -)", scope: "reports.read",
+    description:
+      "Clientes que geram receita na competência, pela linha do tempo de status (mesma regra de /cobrancas e do relatório `clientes-ativos-mes`). `displayName` = \"TCV - Nome\" ou \"MRR - Nome\" (sem modalidade, só o nome). `value`: MRR = mensalidade do cadastro; TCV = valor total do contrato; null = não informado. Ordem: TCV, MRR, sem modalidade; A→Z. **Também exige** `clients.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str(), label: str(),
+      clients: arr(obj({
+        id: nulo(str()), name: str(), modality: nulo(str(undefined, { enum: ["MRR", "TCV", null] })),
+        displayName: str(), value: nulo(dinheiro()),
+      })),
+      totals: obj({
+        count: int(),
+        mrr: obj({ count: int(), monthlyAmount: dinheiro() }),
+        tcv: obj({ count: int(), contractAmount: dinheiro() }),
+        withoutModality: int(),
+      }),
+      text: str("Lista pronta para colar."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        clients: [
+          { id: "cmu1a2b3c0002xyz", name: "Zeta Odonto", modality: "TCV", displayName: "TCV - Zeta Odonto", value: 12000 },
+          { id: "cmu1a2b3c0001xyz", name: "Face Love Estética", modality: "MRR", displayName: "MRR - Face Love Estética", value: 1500 },
+        ],
+        totals: { count: 2, mrr: { count: 1, monthlyAmount: 1500 }, tcv: { count: 1, contractAmount: 12000 }, withoutModality: 0 },
+        text: "Clientes ativos — dezembro/2026 (2)\n\nTCV - Zeta Odonto — R$ 12.000,00\n…",
+      },
+    }),
+  }),
+  "/reports/pagou-falta": op({
+    id: "getPaidMissingList", tag: "Relatórios", summary: "Quem pagou / quem falta no mês", scope: "reports.read",
+    description:
+      "Cobranças de receita da competência (sem canceladas e renegociadas), agrupadas por cliente. Pagou = nenhuma cobrança com saldo; falta = alguma com saldo (`open`). `dueDate` dos que faltam = vencimento mais cedo em aberto; ordem por vencimento. Mesma carga do relatório `pagou-falta-mes`. **Também exige** `receivables.read`.",
+    params: [refParam("Competence")],
+    ok: sucesso(obj({
+      competence: str(), label: str(),
+      paid: arr(ref("PaidMissingItem")),
+      missing: arr(ref("PaidMissingItem")),
+      totals: obj({ paidCount: int(), paidAmount: dinheiro(), missingCount: int(), missingAmount: dinheiro() }),
+      text: str("Lista pronta para colar."),
+    }), {
+      exemplo: {
+        competence: "2026-12", label: "dezembro/2026",
+        paid: [{ clientId: "cmu1a2b3c0002xyz", name: "Zeta Odonto", modality: "TCV", displayName: "TCV - Zeta Odonto", amount: 800, paid: 800, open: 0, dueDate: "2026-12-01" }],
+        missing: [{ clientId: "cmu1a2b3c0001xyz", name: "Face Love Estética", modality: "MRR", displayName: "MRR - Face Love Estética", amount: 1500, paid: 0, open: 1500, dueDate: "2026-12-10" }],
+        totals: { paidCount: 1, paidAmount: 800, missingCount: 1, missingAmount: 1500 },
+        text: "Quem pagou / quem falta — dezembro/2026\n…",
+      },
+    }),
   }),
   "/search": op({
     id: "search", tag: "Busca", summary: "Desambiguar clientes pelo nome", scope: "clients.read",
@@ -1029,10 +1156,26 @@ Object.assign(
 );
 PATHS["/expenses/{id}/pay"] = writeOp({
   method: "post", id: "payExpense", tag: "Despesas", summary: "Marcar despesa como paga", scope: "expenses.pay",
-  description: "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`).",
+  description:
+    "Motor de despesas (guarda de período, auditoria). Já paga → 200 com `alreadyPaid: true`. Corpo vazio (`{}`) = paga o saldo inteiro, hoje, mantendo a forma já gravada (como sempre). Campos OPCIONAIS (12/2026): `paidAt` (data do pagamento, não futura), `paidAmount` (menor que o saldo = parcial: a despesa continua pendente, `fullyPaid: false`, e `expense.openAmount` mostra o que falta; pagamentos parciais se somam) e `method` (forma de pagamento). Valor acima do saldo → 422.",
   params: ID, okStatus: "200",
-  body: { schema: { type: "object", additionalProperties: false }, example: {} },
-  ok: sucesso(obj({ alreadyPaid: bool(), expense: ref("ExpenseDetail") })),
+  body: {
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        paidAt: data("Data do pagamento. Padrão: hoje (America/Bahia). Não pode ser futura."),
+        paidAmount: dinheiro("Valor pago agora. Padrão: o saldo inteiro. Menor = parcial."),
+        method: str("Forma de pagamento. Sem ela, mantém a já gravada.", { enum: ["cartao", "pix", "debito", "boleto", "dinheiro"] }),
+      },
+    },
+    example: {},
+  },
+  ok: sucesso(obj({
+    alreadyPaid: bool(),
+    fullyPaid: bool("false = pagamento parcial; a despesa segue pendente (12/2026)."),
+    expense: ref("ExpenseDetail"),
+  })),
 });
 Object.assign(
   PATHS["/upsells"],
@@ -1196,6 +1339,144 @@ PATHS["/agent/pending-actions/{id}/cancel"] = acaoOp({
   ok: sucesso(ref("PendingAction")),
 });
 
+// ---------------------------------------------------------------------------
+// Automação de contratos (Etapa 2) — docs/contracts/03-CONTRATO-DE-INTEGRACAO.md
+// ---------------------------------------------------------------------------
+
+const P_TAREFA = [{ name: "id", in: "path", required: true, description: "Id da tarefa reservada.", schema: str(undefined, { pattern: "^[A-Za-z0-9_-]{1,128}$" }) }];
+const LEASE_TOKEN = str("Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.", { minLength: 16, maxLength: 200 });
+const PROTOCOLO = { const: PROTOCOL_VERSION, description: "Versão do protocolo Finance ↔ n8n." };
+const ESTADOS_EXECUCAO = ["COMPLETED", "WAITING_EXTERNAL", "NEEDS_RECONCILIATION", "RETRY_SCHEDULED", "NEEDS_ATTENTION"];
+
+const caOp = (o: { id: string; summary: string; description: string; scope: string | null; params?: Obj[]; body: { schema: Obj; example: unknown }; ok: Obj }) => ({
+  post: {
+    operationId: o.id,
+    tags: ["Automação de contratos"],
+    summary: o.summary,
+    description:
+      o.description +
+      `\n\n${o.scope ? `**Scope obrigatório:** \`${o.scope}\`.` : "**Scope pelo canal** (ver acima)."} **Idempotency-Key obrigatória.** Sem \`X-B2C-Identity\`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.`,
+    security: [{ bearerAuth: o.scope ? [o.scope] : [] }],
+    "x-required-scope": o.scope,
+    parameters: [refParam("IdempotencyKey"), refParam("RequestId"), refParam("Source"), ...(o.params ?? [])],
+    requestBody: { required: true, content: { "application/json": { schema: o.body.schema, example: o.body.example } } },
+    responses: {
+      "200": o.ok,
+      "400": refResp("BadRequest"),
+      "401": refResp("Unauthorized"),
+      "403": refResp("Forbidden"),
+      "404": refResp("NotFound"),
+      "409": {
+        description:
+          "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+        content: { "application/json": { schema: ref("Error") } },
+      },
+      "422": refResp("Unprocessable"),
+      "429": refResp("RateLimited"),
+      "500": refResp("InternalError"),
+    },
+  },
+});
+
+const TAREFA_RESERVADA = obj({
+  id: str(undefined, { pattern: "^[A-Za-z0-9_-]{1,128}$" }),
+  channel: str(undefined, { enum: ["AI", "OPERATION"] }),
+  kind: str("Perfil de IA ou operação do catálogo fechado.", { enum: [...AI_KINDS, ...OPERATION_KINDS] }),
+  caseId: nulo(str()),
+  versionId: nulo(str()),
+  leaseToken: LEASE_TOKEN,
+  leaseExpiresAt: str(undefined, { format: "date-time" }),
+  attempt: int(undefined, { minimum: 1 }),
+});
+
+PATHS["/contract-automation/tick"] = caOp({
+  id: "contractAutomationTick",
+  summary: "Agenda: recuperar tarefas vencidas e liberar etapas",
+  description:
+    "Curto. Recupera leases vencidos (operação externa em voo vira NEEDS_RECONCILIATION — nunca repetição cega), encerra tarefas de versão substituída e, se a automação estiver LIGADA no workspace (feature flag `contract_automation`, padrão desligada), transforma fatos da outbox em tarefas. Não chama IA, não envia mensagem, não faz polling de provedor.",
+  scope: "contract_automation.tick",
+  body: { schema: obj({ protocolVersion: PROTOCOLO, executionId: str() }, ["protocolVersion", "executionId"], { additionalProperties: false }), example: { protocolVersion: "1", executionId: "4821" } },
+  ok: sucesso(obj({ enqueued: int(), recovered: int(), pausedConnections: int(), stale: int(), automationEnabled: bool() })),
+});
+PATHS["/contract-automation/tasks/claim"] = caOp({
+  id: "contractAutomationClaim",
+  summary: "Reservar uma tarefa (ou nenhuma)",
+  description:
+    "Canal `AI` exige `contract_automation.claim_ai`; `OPERATION` exige `contract_automation.claim_operation`. Atômico: dois workers nunca recebem a mesma tarefa. A mesma Idempotency-Key (workflow+execução+canal) devolve a MESMA reserva — nunca outra tarefa. `data.task = null` quando não há trabalho.",
+  scope: null,
+  body: {
+    schema: obj(
+      { protocolVersion: PROTOCOLO, channel: str(undefined, { enum: ["AI", "OPERATION"] }), executionId: str(), leaseSeconds: int(undefined, { minimum: LEASE_SECONDS.min, maximum: LEASE_SECONDS.max }) },
+      ["protocolVersion", "channel", "executionId", "leaseSeconds"],
+      { additionalProperties: false }
+    ),
+    example: { protocolVersion: "1", channel: "AI", executionId: "4821", leaseSeconds: 600 },
+  },
+  ok: sucesso(obj({ task: { oneOf: [TAREFA_RESERVADA, { type: "null" }] } })),
+});
+PATHS["/contract-automation/tasks/{id}/ai-context"] = caOp({
+  id: "contractAutomationAiContext",
+  summary: "Pacote autorizado para a Responses API",
+  description:
+    `O backend monta o pedido inteiro: modelo da lista permitida (${ALLOWED_MODELS.join(", ")}), prompt versionado do perfil, fontes delimitadas com dados pessoais mascarados e o schema estrito como objeto; \`store: false\`, sem ferramentas. Acima de 200.000 caracteres → 422 \`context_too_large\` (nunca truncamento silencioso).`,
+  scope: "contract_automation.ai_context",
+  params: P_TAREFA,
+  body: { schema: obj({ protocolVersion: PROTOCOLO, leaseToken: LEASE_TOKEN }, ["protocolVersion", "leaseToken"], { additionalProperties: false }), example: { protocolVersion: "1", leaseToken: "lt_…" } },
+  ok: sucesso(obj({ contextHash: str(), promptVersion: str(), versionId: nulo(str()), request: obj({}, [], { additionalProperties: true, description: "Corpo pronto para POST https://api.openai.com/v1/responses." }) })),
+});
+PATHS["/contract-automation/tasks/{id}/ai-result"] = caOp({
+  id: "contractAutomationAiResult",
+  summary: "Devolver o resultado do agente",
+  description:
+    "Valida lease, `contextHash`, versão, schema inteiro, perfil, fontes e citações literais, caminhos de campo e `beforeValue`. Saída inválida → nova tentativa limitada ou fila de atenção; recusa/incompleta → nunca sucesso. Versão substituída → 409 `stale_version` (custo registrado, versão atual intocada). `readyForHumanReview` nunca é aprovação.",
+  scope: "contract_automation.ai_result",
+  params: P_TAREFA,
+  body: {
+    schema: obj(
+      {
+        leaseToken: LEASE_TOKEN,
+        contextHash: str(undefined, { pattern: "^[a-f0-9]{64}$" }),
+        responseId: nulo(str()),
+        providerStatus: str(undefined, { enum: ["completed", "failed", "incomplete", "refused"] }),
+        output: { oneOf: [{ type: "object" }, { type: "null" }] },
+        usage: { oneOf: [{ type: "object" }, { type: "null" }] },
+        failureCode: nulo(str()),
+      },
+      ["leaseToken", "contextHash", "responseId", "providerStatus", "output", "usage", "failureCode"],
+      { additionalProperties: false }
+    ),
+    example: { leaseToken: "lt_…", contextHash: "…", responseId: "resp_123", providerStatus: "completed", output: {}, usage: null, failureCode: null },
+  },
+  ok: sucesso(obj({ taskState: str(undefined, { enum: ["COMPLETED", "RETRY_SCHEDULED", "NEEDS_ATTENTION", "STALE"] }), caseId: nulo(str()), nextStep: nulo(str()) })),
+});
+PATHS["/contract-automation/tasks/{id}/execute"] = caOp({
+  id: "contractAutomationExecute",
+  summary: "Executar o passo reservado",
+  description:
+    "Executa só o `kind` gravado na tarefa, um passo externo com checkpoint (ContractProviderOperation). Timeout ambíguo → NEEDS_RECONCILIATION, sem repetição automática — exceto `forms_sync_page`, `drive_ensure_folder` e `drive_archive_artifact` (Google, Etapa 3), que conferem o efeito no Google pelo ID pré-alocado/deduplicação antes de escrever e por isso voltam para `RETRY_SCHEDULED` (com limite). Operações de assinatura conferem a autorização humana vigente em cada passo (inválida → `NEEDS_ATTENTION`/`APPROVAL_REQUIRED`). Todos os kinds têm adaptador (Etapas 3–8); `finance_link_schedule` só prepara a proposta de conciliação. A resposta traz `environment` (local | staging | production) para o workflow travar se falar com o ambiente errado.",
+  scope: "contract_automation.execute_operation",
+  params: P_TAREFA,
+  body: { schema: obj({ protocolVersion: PROTOCOLO, leaseToken: LEASE_TOKEN }, ["protocolVersion", "leaseToken"], { additionalProperties: false }), example: { protocolVersion: "1", leaseToken: "lt_…" } },
+  ok: sucesso(obj({ taskState: str(undefined, { enum: ESTADOS_EXECUCAO }), caseId: nulo(str()) })),
+});
+
+PATHS["/contract-automation/alerts"] = caOp({
+  id: "contractAutomationAlert",
+  summary: "Registrar alerta interno de falha do workflow",
+  description:
+    "Acionado pelo workflow de erro do n8n (Etapa 9A). Só códigos — workflow, nó, código do erro, status HTTP e ambiente declarado; nenhum texto livre, payload, documento, CPF ou token. Registrado na trilha de atividades da API. Responde se o ambiente declarado bate com o do Finance.",
+  scope: "contract_automation.alert",
+  body: {
+    schema: obj(
+      { protocolVersion: PROTOCOLO, executionId: str(), workflow: str(undefined, { enum: ["agenda", "agentes", "operacoes"] }), node: str(), errorCode: str(), httpStatus: nulo(str()), environment: str(undefined, { enum: ["homologacao", "producao"] }) },
+      ["protocolVersion", "executionId", "workflow", "node", "errorCode", "httpStatus", "environment"],
+      { additionalProperties: false }
+    ),
+    example: { protocolVersion: "1", executionId: "123", workflow: "operacoes", node: "Executar passo idempotente no Finance", errorCode: "HTTP_409", httpStatus: 409, environment: "homologacao" },
+  },
+  ok: sucesso(obj({ recorded: str(), environment: str(), environmentMatches: str() })),
+});
+
 const DESCRICAO = `API oficial do B2C Finance para integrações (n8n, agente de WhatsApp).
 
 ## Versionamento
@@ -1222,6 +1503,9 @@ Para agir em nome de uma pessoa (ex.: quem mandou a mensagem no WhatsApp), a int
 
 ## Ações do agente com confirmação
 O agente (Telegram ou WhatsApp) não escreve direto: propõe em \`POST /agent/pending-actions\` (a API monta a prévia a partir do estado atual e guarda a ação), o usuário confirma — "SIM <código>" no WhatsApp, botão Confirmar no Telegram — e a integração chama \`POST /agent/pending-actions/{id}/confirm\` com \`Idempotency-Key: wa:<messageId>:<actionId>\` ou \`telegram:<update_id>:<actionId>\`. A execução usa a rota de escrita oficial, com o RBAC do usuário. Exclusão física, reabertura de competência, permissões, usuários e plano de contas são BLOQUEADOS para o agente.
+
+## Automação de contratos (n8n)
+\`/contract-automation/*\` é a fila que os workflows de contratos consomem: o Finance guarda tarefas, versões e decisões; o n8n reserva uma tarefa por execução e devolve o resultado. Reserva com prazo e token opaco (fencing), idempotência por chave e por operação de negócio, resultado ambíguo vira conciliação. Nenhum scope de automação aprova, envia ou cancela contrato — isso é sempre humano.
 
 ## Trilha de atividades
 Toda chamada (exceto \`/health\`) fica registrada para o dono do workspace em Configurações → Integrações → Atividades: integração, origem (\`X-B2C-Source\`), ação, entidade, resultado e requestId — nunca token nem segredo. Consultas ficam 30 dias; ações, 400.
@@ -1251,6 +1535,7 @@ export function buildOpenApiSpec(serverUrl = "https://b2-c-finance.vercel.app/ap
       { name: "Relatórios", description: "Resumo do dia e da competência; seções seguem os scopes." },
       { name: "Integração", description: "Quem está falando: Telegram User ID ou número de WhatsApp → usuário, e delegação por identidade." },
       { name: "Agente", description: "Escritas do agente com prévia e confirmação do usuário (PendingAction)." },
+      { name: "Automação de contratos", description: "Fila Finance ↔ n8n: agenda, reserva, contexto/resultado de IA e operações." },
     ],
     security: [{ bearerAuth: [] }],
     paths: PATHS,

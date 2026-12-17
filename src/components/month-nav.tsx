@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { MONTHS_PT } from "@/lib/format";
+import { mesCivilAtual } from "@/lib/civil-date";
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -28,9 +29,12 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
     router.push(`${pathname}?${params.toString()}`);
   }
 
-  const now = new Date();
+  // Ano do calendário da Bahia (igual no servidor UTC e no navegador) — com
+  // `new Date()` local, a virada do ano entre 21h e 24h divergia na hidratação.
+  const atual = mesCivilAtual();
+  const anoAtual = atual.year;
   const years: number[] = [];
-  for (let y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) years.push(y);
+  for (let y = anoAtual - 3; y <= anoAtual + 1; y++) years.push(y);
   if (!years.includes(year)) years.unshift(year);
 
   return (
@@ -45,11 +49,11 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
         <ChevronLeft className="h-4 w-4" />
       </Button>
 
-      <div className="flex h-9 items-center gap-1 rounded-md border bg-background pl-2.5 pr-1">
+      <div className="flex h-9 items-center gap-1 rounded-input border border-border bg-surface pl-2.5 pr-1 shadow-[0_1px_2px_hsl(215_40%_20%/0.04)]">
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <Select
           aria-label="Mês"
-          className="h-7 w-[112px] rounded-md border-0 bg-transparent px-1 text-sm font-medium text-foreground focus-visible:ring-1 focus-visible:ring-offset-0"
+          className="h-7 w-[112px] rounded-md border-0 bg-transparent px-1 text-body font-medium text-foreground shadow-none max-md:min-h-0 hover:border-0 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-0"
           value={String(month)}
           onChange={(e) => go(parseInt(e.target.value, 10), year)}
         >
@@ -62,7 +66,7 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
         <span className="text-muted-foreground">/</span>
         <Select
           aria-label="Ano"
-          className="h-7 w-[72px] rounded-md border-0 bg-transparent px-1 text-sm font-medium text-foreground focus-visible:ring-1 focus-visible:ring-offset-0"
+          className="h-7 w-[72px] rounded-md border-0 bg-transparent px-1 text-body font-medium text-foreground shadow-none max-md:min-h-0 hover:border-0 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-0"
           value={String(year)}
           onChange={(e) => go(month, parseInt(e.target.value, 10))}
         >
@@ -84,12 +88,12 @@ export function MonthNav({ month, year }: { month: number; year: number }) {
         <ChevronRight className="h-4 w-4" />
       </Button>
 
-      {(month !== now.getMonth() + 1 || year !== now.getFullYear()) && (
+      {(month !== atual.month || year !== atual.year) && (
         <Button
           variant="ghost"
           size="sm"
           className="h-9"
-          onClick={() => go(now.getMonth() + 1, now.getFullYear())}
+          onClick={() => go(atual.month, atual.year)}
         >
           Mês atual
         </Button>

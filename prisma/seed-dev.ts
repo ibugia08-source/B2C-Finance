@@ -39,6 +39,9 @@ function targetLabel(): string {
 }
 
 async function assertEmpty(force: boolean) {
+  // Etapa 9A: banco VAZIO de produção também é recusado (antes passava sem guarda).
+  const { assertNotProduction } = await import("../scripts/guard");
+  assertNotProduction("prisma/seed-dev.ts");
   const [clients, billings, transactions, incomes, contracts] = await Promise.all([
     prisma.client.count(),
     prisma.billing.count(),

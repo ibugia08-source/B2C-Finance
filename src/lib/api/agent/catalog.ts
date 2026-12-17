@@ -1,4 +1,4 @@
-import type { WriteOperationKey } from "../activity-meta";
+import type { AgentWriteOperationKey } from "../activity-meta";
 
 /**
  * CLASSIFICAÇÃO DE RISCO DAS AÇÕES DO AGENTE (28/09/2026) — fonte única,
@@ -91,7 +91,7 @@ export const OPERACOES_DE_ESCRITA = {
     method: "POST", path: "/routine/actions/{id}/complete", target: "routine_action",
     pergunta: "Deseja marcar como concluída?", feito: "Ação da rotina concluída",
   },
-} as const satisfies Record<WriteOperationKey, OperacaoDeEscrita>;
+} as const satisfies Record<AgentWriteOperationKey, OperacaoDeEscrita>;
 
 export type OperacaoDoAgente = keyof typeof OPERACOES_DE_ESCRITA;
 

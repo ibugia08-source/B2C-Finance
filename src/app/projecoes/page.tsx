@@ -16,6 +16,7 @@ import { resolvePeriod } from "@/lib/period";
 import type { Baseline } from "@/lib/financial/projections";
 import { ProjectionSimulator } from "./simulator";
 import { AnnualTable } from "./annual-table";
+import { folhaLiquida } from "@/lib/metrics/folha";
 import { MetaAnual } from "./meta-anual";
 
 const n = (v: unknown): number => (v == null ? 0 : Number(v));
@@ -26,11 +27,12 @@ const n = (v: unknown): number => (v == null ? 0 : Number(v));
  * vira a seção final. Fontes: getAnnualPanel (que consome getYearlySeries,
  * a mesma série do Dashboard) — nenhuma definição nova de faturamento.
  */
-export default async function PainelAnualPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string };
-}) {
+export default async function PainelAnualPage(
+  props: {
+    searchParams: Promise<{ ano?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("projecoes.visualizar");
   const canEditMeta = can(viewer, "configuracoes.editar");
 
@@ -70,7 +72,12 @@ export default async function PainelAnualPage({
         where: { type: "TCV", status: { not: "CANCELED" } },
         _avg: { totalValue: true },
       }),
-      prisma.payrollItem.aggregate({
+      // Por tipo de item: o desconto (DEDUCTION) entra NEGATIVO. O aggregate
+      // antigo somava tudo e o desconto AUMENTAVA a folha da simulação.
+      // (Aqui o rascunho continua: é base de PROJEÇÃO do mês corrente, não o
+      // % da folha — esse só conta APPROVED/PAID, ver metrics/folha.ts.)
+      prisma.payrollItem.groupBy({
+        by: ["kind"],
         where: {
           payroll: {
             month: start.getMonth() + 1,
@@ -86,7 +93,9 @@ export default async function PainelAnualPage({
     0,
     n(overdueAgg._sum.amount) - n(overdueAgg._sum.paidTotal)
   );
-  const folha = n(payrollAgg._sum.amount) || finance.folhaPeriodo;
+  const folha =
+    folhaLiquida(payrollAgg.map((g) => ({ kind: g.kind, amount: n(g._sum.amount) }))) ||
+    finance.folhaPeriodo;
 
   const baseline: Baseline = {
     receita: revenue.total,

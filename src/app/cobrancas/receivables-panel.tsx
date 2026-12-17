@@ -1,4 +1,5 @@
 "use client";
+import { getPreference, setPreference } from "@/lib/privacy/browser-preferences";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -72,13 +73,13 @@ export function ReceivablesPanel({
   const [mostrarSaude, setMostrarSaude] = useState(false);
   useEffect(() => {
     try {
-      setMostrarSaude(localStorage.getItem("b2c:cobrancas:saude") === "1");
+      setMostrarSaude(getPreference("b2c:cobrancas:saude") === "1");
     } catch {}
   }, []);
   const alternarSaude = useCallback(() => {
     setMostrarSaude((v) => {
       try {
-        localStorage.setItem("b2c:cobrancas:saude", v ? "0" : "1");
+        setPreference("b2c:cobrancas:saude", v ? "0" : "1");
       } catch {}
       return !v;
     });
@@ -197,7 +198,7 @@ export function ReceivablesPanel({
                   />
                 </Field>
                 <Field label="Status">
-                  <StatusCell row={r} onStatusChange={onStatusChange} />
+                  <StatusCell row={r} onStatusChange={onStatusChange} accounts={accounts} />
                 </Field>
                 <Field label="Vencimento">
                   {r.dueDateBR ?? (r.paymentDay ? `todo dia ${r.paymentDay}` : "—")}

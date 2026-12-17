@@ -53,6 +53,7 @@ export const CYCLE_STATUS_META: Record<string, StatusMeta> = {
   OVERDUE: META.devendo("Devendo"),
   DELINQUENT: META.devendo("Inadimplente"),
   REMOVED: META.neutro("Removido do mês"),
+  RENEGOTIATED: META.neutro("Renegociada"),
 };
 
 /** Meta do status do ciclo — cai em neutro para valores desconhecidos. */

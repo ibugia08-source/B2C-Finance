@@ -13,10 +13,10 @@ import { runWithoutScope, runWithOwner } from "@/lib/auth/owner-scope";
 export function assertTestDatabase() {
   const url =
     process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_PRISMA_URL || "";
-  if (!/127\.0\.0\.1|localhost/.test(url) || !/b2c_finance_test/.test(url)) {
-    throw new Error(
-      `Suíte abortada: banco de destino não é o de testes (${url.replace(/:[^:@]*@/, ":***@")})`
-    );
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error("Suíte abortada: URL do banco inválida."); }
+  if (!["127.0.0.1", "localhost"].includes(parsed.hostname) || !["55432", "55433", "55434", "55435", "55436", "55437", "55439"].includes(parsed.port) || parsed.pathname !== "/b2c_finance_test") {
+    throw new Error("Suíte abortada: destino deve ser o PostgreSQL local descartável b2c_finance_test em 127.0.0.1:55432.");
   }
 }
 
@@ -50,6 +50,33 @@ export function asOwner<T>(owner: TestOwner, fn: () => Promise<T>): Promise<T> {
 export async function destroyOwner(owner: TestOwner) {
   assertTestDatabase();
   await runWithoutScope(async () => {
+    // Dossiê contratual (Etapa 1): o dossiê arrasta partes, termos, cronograma,
+    // fontes, evidências e versões (FK composta com cascade).
+    // Automação (Etapa 2): tarefas sem dossiê, claims, inbox e outbox.
+    // Google Forms e Drive (Etapa 3): filhos antes dos pais (FKs Restrict/NoAction).
+    // Rascunho da preparação (04/11/2026): o manual não tem dossiê para apagar em cascata.
+    await prisma.contractPreparationDraft.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractLegacyLink.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractLegacyFile.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractLegacyImport.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractArtifact.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.clientDriveFolder.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractDriveRoot.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractFormSubmission.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractFormSyncWindow.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractFormMapping.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractFormConnection.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractIntegrationSecret.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractIntegrationConnection.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractOAuthState.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractAutomationTask.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractAutomationClaim.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractIntegrationInbox.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractIntegrationOutbox.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractCase.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.generatedContract.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractFormLink.deleteMany({ where: { ownerId: owner.id } });
+    await prisma.contractTemplate.deleteMany({ where: { ownerId: owner.id } });
     const billings = await prisma.billing.findMany({
       where: { ownerId: owner.id },
       select: { id: true },
@@ -105,6 +132,10 @@ export async function destroyOwner(owner: TestOwner) {
     });
     await prisma.contract.deleteMany({ where: { ownerId: owner.id } });
     await prisma.clientContact.deleteMany({ where: { client: { ownerId: owner.id } } });
+    // Histórico de salário (M2) tem FK Restrict: sai antes do colaborador.
+    await prisma.employeeSalaryHistory.deleteMany({
+      where: { OR: [{ ownerId: owner.id }, { employee: { ownerId: owner.id } }] },
+    });
     await prisma.employee.deleteMany({ where: { ownerId: owner.id } });
     await prisma.client.deleteMany({ where: { ownerId: owner.id } });
     await prisma.niche.deleteMany({ where: { ownerId: owner.id } });

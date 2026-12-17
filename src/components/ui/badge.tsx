@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
+  "inline-flex min-h-[22px] items-center gap-1 rounded-pill border px-2.5 py-0.5 text-caption font-medium transition-colors",
   {
     variants: {
       variant: {
@@ -12,9 +12,9 @@ const badgeVariants = cva(
         destructive: "border-transparent bg-destructive text-destructive-foreground",
         // Estados em pill suave (tokens --success/--warning): discretos e
         // legíveis nos dois temas — sem verde/âmbar sólidos gritando.
-        success: "border-transparent bg-success-soft text-success",
-        warning: "border-transparent bg-warning-soft text-warning",
-        outline: "text-foreground",
+        success: "border-transparent bg-success-soft text-success-ink",
+        warning: "border-transparent bg-warning-soft text-warning-ink",
+        outline: "border-border bg-surface text-foreground",
       },
     },
     defaultVariants: { variant: "default" },

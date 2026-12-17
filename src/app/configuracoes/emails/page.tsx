@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { requirePagePermission } from "@/lib/auth/viewer";
@@ -19,6 +20,8 @@ export const dynamic = "force-dynamic";
 
 export default async function PreviaDeEmailsPage() {
   await requirePagePermission("configuracoes.visualizar");
+  const bloqueio = await guardaDeModulo("emails");
+  if (bloqueio) return bloqueio;
 
   return (
     <div>

@@ -47,6 +47,24 @@ export function gatesDaRotina(ctx: DomainContext) {
 }
 export type RoutineGates = ReturnType<typeof gatesDaRotina>;
 
+/** Vencidas no formato da rotina, a partir da função única (despesas-vencidas). */
+async function vencidasDaRotina() {
+  const { despesasVencidas, vencimentoDaDespesa } = await import("@/lib/services/despesas-vencidas");
+  const r = await despesasVencidas();
+  const catIds = [...new Set(r.itens.map((t) => t.categoryId).filter((x): x is string => !!x))];
+  const cats = catIds.length
+    ? await prisma.category.findMany({ where: { id: { in: catIds } }, select: { id: true, name: true } })
+    : [];
+  const nome = new Map(cats.map((c) => [c.id, c.name]));
+  return r.itens.map((t) => ({
+    id: t.id,
+    description: t.description,
+    amount: t.saldo,
+    dueDate: vencimentoDaDespesa(t) as Date | null,
+    category: t.categoryId && nome.has(t.categoryId) ? { name: nome.get(t.categoryId)! } : null,
+  }));
+}
+
 /** Monta a rotina do dia (sem gravar nada). */
 export async function montarRotinaDoDia(ctx: DomainContext) {
   const gates = gatesDaRotina(ctx);
@@ -80,15 +98,11 @@ export async function montarRotinaDoDia(ctx: DomainContext) {
               },
             })
           : [],
-        // Pagamentos vencidos (a pagar)
-        gates.pagamentos
-          ? prisma.transaction.findMany({
-              where: { type: "despesa", status: { in: ["pendente", "devendo"] }, dueDate: { lt: today } },
-              orderBy: { dueDate: "asc" },
-              take: 25,
-              select: { id: true, description: true, amount: true, dueDate: true, category: { select: { name: true } } },
-            })
-          : [],
+        // Pagamentos vencidos (a pagar) — FUNÇÃO ÚNICA (fase 4, pendência 3a):
+        // a mesma de "Todas as vencidas" em Contas a Pagar, do Caixa e de
+        // GET /expenses/overdue. Valor = saldo (parcial descontado); sem
+        // vencimento usa a data do lançamento; compra já numa fatura fica fora.
+        gates.pagamentos ? vencidasDaRotina() : [],
         // Pagamentos que vencem hoje ou nos próximos 3 dias
         gates.pagamentos
           ? prisma.transaction.findMany({

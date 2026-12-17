@@ -430,6 +430,22 @@ describe("as dez ferramentas de escrita, de ponta a ponta", () => {
     expect(Number(t!.amount)).toBe(350);
     // Já paga: a próxima proposta nem gera prévia.
     expect((await propor(idt.financeiro, { operation: "marcar_despesa_paga", targetId: id, input: {} })).body.error.code).toBe("invalid_state");
+
+    // Fase 4 (pendência 3e): data, valor e forma informados aparecem na prévia
+    // e são os que a execução usa.
+    const cr2 = await executar(idt.financeiro, {
+      operation: "criar_despesa", input: { description: `Aluguel ${TAG}`, amount: 500, dueDate: HOJE, type: "FIXED" },
+    });
+    const id2 = (cr2.acao.result as any).entityId;
+    const pg2 = await executar(idt.financeiro, {
+      operation: "marcar_despesa_paga", targetId: id2, input: { paidAt: HOJE, paidAmount: 200, method: "boleto" },
+    });
+    expect(pg2.preview).toContain("Data do pagamento: hoje");
+    expect(pg2.preview).toContain("Valor pago: R$ 200,00 (parcial");
+    expect(pg2.preview).toContain("Forma: Boleto");
+    const t2 = await runWithoutScope(async () => await prisma.transaction.findUnique({ where: { id: id2 } }));
+    expect(Number(t2!.paidAmount)).toBe(200);
+    expect(t2!.origin).toBe("boleto");
   });
 
   it("upsell: criar e atualizar", async () => {

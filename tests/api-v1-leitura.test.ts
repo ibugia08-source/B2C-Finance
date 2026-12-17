@@ -37,6 +37,9 @@ import * as upsells from "@/app/api/v1/upsells/route";
 import * as routine from "@/app/api/v1/routine/daily/route";
 import * as reportsDaily from "@/app/api/v1/reports/daily/route";
 import * as reportsMonthly from "@/app/api/v1/reports/monthly/route";
+import * as reportsRecebimentosMes from "@/app/api/v1/reports/recebimentos-mes/route";
+import * as reportsClientesAtivos from "@/app/api/v1/reports/clientes-ativos/route";
+import * as reportsPagouFalta from "@/app/api/v1/reports/pagou-falta/route";
 import * as search from "@/app/api/v1/search/route";
 
 const HOJE = todayKey();
@@ -415,5 +418,34 @@ describe("painéis e relatórios", () => {
     const inativos = r.body.data.portfolio.byStatus.find((s: any) => s.status.code === "INACTIVE");
     expect(inativos?.count).toBeGreaterThanOrEqual(1);
     expect(r.body.data.receivables.count).toBe(2);
+  });
+
+  it("F5: listas do Israel — recebimentos do mês, clientes ativos e pagou/falta", async () => {
+    const rec = await chamar(reportsRecebimentosMes, `/reports/recebimentos-mes?competence=${COMP}`);
+    expect(rec.status).toBe(200);
+    expect(rec.body.data.lines.map((l: any) => l.key)).toEqual([
+      "esperado", "recebidoReferenteAoMes", "recuperacaoInadimplentes", "outrosRecebimentos", "inadimplentes", "aindaAberto",
+    ]);
+    // Mesma fonte única da tela e do relatório mensal.
+    const fonte = await asOwner(A, async () => (await import("@/lib/metrics/recebimentos-mes")).getRecebimentosMes(COMP));
+    expect(rec.body.data.lines[0].value).toBe(fonte.esperado);
+    expect(rec.body.data.text).toMatch(/^Recebimentos — /);
+
+    const cli = await chamar(reportsClientesAtivos, `/reports/clientes-ativos?competence=${COMP}`);
+    expect(cli.status).toBe(200);
+    const nomes = cli.body.data.clients.map((c: any) => c.displayName);
+    expect(nomes).toContain(`MRR - Face Love Estética ${TAG}`);
+    expect(nomes).toContain(`TCV - Zeta Odonto ${TAG}`);
+    expect(nomes.some((n: string) => n.includes(`Mudou Status ${TAG}`))).toBe(false);
+    expect(nomes.some((n: string) => n.includes("(do B)"))).toBe(false);
+
+    const pf = await chamar(reportsPagouFalta, `/reports/pagou-falta?competence=${COMP}`);
+    expect(pf.status).toBe(200);
+    expect(pf.body.data.paid.map((p: any) => p.clientId)).toContain(ids.outro);
+    const falta = pf.body.data.missing.find((p: any) => p.clientId === ids.face);
+    expect(falta).toMatchObject({ open: 1500, displayName: `MRR - Face Love Estética ${TAG}` });
+
+    // Escopo: sem reports.read (ou sem o scope da área) → 403.
+    expect((await chamar(reportsPagouFalta, `/reports/pagou-falta`, tokenSoDashboard)).status).toBe(403);
   });
 });

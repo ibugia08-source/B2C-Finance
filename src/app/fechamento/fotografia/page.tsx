@@ -36,11 +36,12 @@ const ROTULO_AREA: Record<string, string> = {
   dre_razao_resumido: "DRE e razão",
 };
 
-export default async function FotografiaPage({
-  searchParams,
-}: {
-  searchParams?: { mes?: string };
-}) {
+export default async function FotografiaPage(
+  props: {
+    searchParams?: Promise<{ mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("fechamento.fechar");
 
   const hoje = new Date();
@@ -138,7 +139,7 @@ export default async function FotografiaPage({
         </CardContent>
       </Card>
 
-      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Indicadores no fechamento
       </h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -169,7 +170,7 @@ export default async function FotografiaPage({
         })}
       </div>
 
-      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         O que ficou guardado
       </h2>
       <Card>

@@ -58,19 +58,15 @@ const TERM_OPTIONS = [
 // Pills de status com par dark: — sem ele, fundo claro + texto escuro ficava
 // ilegível no tema escuro.
 const STATUS_PILL: Record<string, string> = {
-  UPCOMING:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
-  PAID: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
-  PAID_LATE:
-    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
-  PAID_OTHER_MONTH:
-    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/10 dark:text-slate-300 dark:border-slate-500/30",
-  OVERDUE:
-    "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30",
-  DELINQUENT:
-    "bg-red-100 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40",
-  PARTIAL:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
+  // Refino dez/2026: tokens semânticos (tinta -ink sobre -soft), coerentes
+  // com Badge e banners nos dois temas.
+  UPCOMING: "bg-warning-soft text-warning-ink border-warning/25",
+  PAID: "bg-success-soft text-success-ink border-success/25",
+  PAID_LATE: "bg-success-soft text-success-ink border-success/25",
+  PAID_OTHER_MONTH: "bg-muted text-muted-foreground border-border",
+  OVERDUE: "bg-danger-soft text-danger-ink border-danger/25",
+  DELINQUENT: "bg-danger-soft text-danger-ink border-danger/40",
+  PARTIAL: "bg-warning-soft text-warning-ink border-warning/25",
   REMOVED: "bg-muted text-muted-foreground border-transparent",
   NO_CHARGE: "bg-muted text-muted-foreground border-transparent",
 };
@@ -84,16 +80,33 @@ function statusSelectValue(cycleStatus: string): string {
 export function StatusCell({
   row,
   onStatusChange,
+  accounts = [],
 }: {
   row: ReceivableRow;
   onStatusChange: (row: ReceivableRow) => (v: string) => Promise<ActionResult>;
+  accounts?: { id: string; name: string }[];
 }) {
+  // Fase 3 (plano 4.8 e 6.4): escolher "Pago" na lista do mês abre a BAIXA
+  // EM UM PASSO (data, valor — parcial permitido — e forma obrigatória), em
+  // vez de quitar em silêncio com forma "Outro". A chave remonta o select se
+  // o diálogo for fechado sem registrar, para ele voltar ao status real.
+  const [pagar, setPagar] = useState(false);
+  const [chave, setChave] = useState(0);
   if (row.cycleStatus === "REMOVED")
     return (
       <div className="inline-flex items-center gap-1.5">
         <Badge variant="outline">Removido do mês</Badge>
         <RestoreButton billingId={row.billingId!} name={row.name} />
       </div>
+    );
+  if (row.cycleStatus === "RENEGOTIATED")
+    return (
+      <span
+        className="inline-flex items-center rounded-full border bg-muted px-2.5 h-6 text-xs text-muted-foreground"
+        title="O saldo desta cobrança foi para um acordo de renegociação: as parcelas do acordo é que ficam a receber."
+      >
+        Renegociada
+      </span>
     );
   if (row.cycleStatus === "NO_CHARGE")
     return (
@@ -107,12 +120,34 @@ export function StatusCell({
   return (
     <div className="inline-flex flex-col gap-0.5">
       <InlineSelect
+        key={chave}
         ariaLabel={`Status de ${row.name} no mês`}
         value={statusSelectValue(row.cycleStatus)}
         options={STATUS_OPTIONS}
         pillClass={() => STATUS_PILL[row.cycleStatus] ?? STATUS_PILL.UPCOMING}
-        action={onStatusChange(row)}
+        action={async (v) => {
+          if (v === "PAID" && row.billingId && row.openAmount > 0) {
+            setPagar(true);
+            return { ok: true };
+          }
+          return onStatusChange(row)(v);
+        }}
       />
+      {row.billingId && (
+        <PaymentDialog
+          open={pagar}
+          onOpenChange={(o) => {
+            setPagar(o);
+            if (!o) setChave((k) => k + 1);
+          }}
+          billing={{
+            id: row.billingId,
+            openAmount: row.openAmount,
+            description: `${row.name}${row.description ? ` — ${row.description}` : ""}`,
+          }}
+          accounts={accounts}
+        />
+      )}
       <span className="text-[10px] text-muted-foreground">
         {row.cycleStatus === "OVERDUE" || row.cycleStatus === "DELINQUENT" ? (
           <span className="text-destructive font-medium">
@@ -316,7 +351,7 @@ export function RowActions({
   accounts: { id: string; name: string }[];
   primary?: boolean;
 }) {
-  const open = row.billingId && !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE"].includes(row.cycleStatus);
+  const open = row.billingId && !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE", "RENEGOTIATED"].includes(row.cycleStatus);
   const paid = row.billingId && ["PAID", "PAID_LATE", "PAID_OTHER_MONTH"].includes(row.cycleStatus);
   return (
     <div className="flex gap-0.5 justify-end flex-wrap items-center">
@@ -338,7 +373,7 @@ export function RowActions({
           }
         />
       )}
-      {row.cycleStatus !== "REMOVED" && (
+      {row.cycleStatus !== "REMOVED" && row.cycleStatus !== "RENEGOTIATED" && (
         <MessageDialog
           input={row.msg}
           phone={row.phone}
@@ -403,14 +438,14 @@ export function BulkBar({
     .filter(
       (r) =>
         r.billingId &&
-        !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE"].includes(r.cycleStatus)
+        !["PAID", "PAID_LATE", "PAID_OTHER_MONTH", "REMOVED", "NO_CHARGE", "RENEGOTIATED"].includes(r.cycleStatus)
     )
     .map((r) => r.billingId!);
   const count = rows.length;
 
   function removeFromMonth() {
     const reason = prompt(
-      `Remover ${count} cliente(s) selecionado(s) da lista deste mês?\n\nEles continuam na Gestão de Carteira e podem ser recolocados em "Removidos do mês". Motivo (opcional):`
+      `Remover ${count} cliente(s) selecionado(s) do mês?\n\nNão apaga: fica em Removidos do mês e pode ser restaurado. Eles continuam na Gestão de Carteira. Motivo (opcional):`
     );
     if (reason === null) return;
     start(async () => {
@@ -456,8 +491,9 @@ export function BulkBar({
               className="text-destructive"
               disabled={pending}
               onClick={removeFromMonth}
+              title="Não apaga: fica em Removidos do mês e pode ser restaurado."
             >
-              Remover da lista
+              Remover do mês
             </Button>
             <Button size="sm" variant="ghost" onClick={onClear}>
               Cancelar
@@ -685,7 +721,8 @@ function BulkPayDialog({
 }) {
   const [mode, setMode] = useState<"due" | "single">("due");
   const [paidAt, setPaidAt] = useState(formatDateInput(new Date()));
-  const [method, setMethod] = useState("PIX");
+  // Sem Pix presumido (plano 4.8): a forma é escolhida a cada lote.
+  const [method, setMethod] = useState("");
   const [accountId, setAccountId] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -732,7 +769,8 @@ function BulkPayDialog({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Forma</Label>
-              <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+              <Select value={method} onChange={(e) => setMethod(e.target.value)} required>
+                <option value="" disabled>Escolha…</option>
                 {Object.entries(PAYMENT_METHOD_LABEL).map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
@@ -755,10 +793,14 @@ function BulkPayDialog({
             Cancelar
           </Button>
           <Button
-            disabled={pending}
+            disabled={pending || !method}
             onClick={() =>
               start(async () => {
                 setError(null);
+                if (!method) {
+                  setError("Escolha a forma de pagamento.");
+                  return;
+                }
                 const res = await onConfirm({
                   mode,
                   paidAt: mode === "single" ? paidAt : undefined,

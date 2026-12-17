@@ -20,11 +20,12 @@ export const dynamic = "force-dynamic";
 const competenciaValida = (v: string | undefined, padrao: Date): string =>
   competenciaDaUrl(v, padrao).competence;
 
-export default async function ComparativoPage({
-  searchParams,
-}: {
-  searchParams?: { a?: string; b?: string };
-}) {
+export default async function ComparativoPage(
+  props: {
+    searchParams?: Promise<{ a?: string; b?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("relatorios.visualizar");
 
   const hoje = new Date();
@@ -129,7 +130,7 @@ export default async function ComparativoPage({
         </CardContent>
       </Card>
 
-      <h2 className="mb-2 mt-6 text-caption font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <h2 className="mb-2 mt-6 text-caption font-semibold uppercase tracking-[0.04em] text-muted-foreground">
         Leitura da carteira
       </h2>
       <Card>

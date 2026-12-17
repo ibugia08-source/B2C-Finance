@@ -54,3 +54,6 @@ docs/pdfs-v2/
 
 # Documentação gerada (refaça com: node scripts/docs/gerar.mjs)
 docs/gerado/
+
+# Dados fictícios do preview de demonstração (gerados do banco local; não versionar)
+demo-carga/

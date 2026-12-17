@@ -1,4 +1,5 @@
 "use client";
+import { getPreference, setPreference } from "@/lib/privacy/browser-preferences";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SlidersHorizontal, Users } from "lucide-react";
@@ -43,6 +44,7 @@ import {
 } from "./columns";
 import type { ClientRow, StatusContext } from "./clients-table";
 import { ClientStatusCell } from "./status-change-dialog";
+import { CoherenceBadge } from "./coherence-badge";
 
 /**
  * AGRUPAMENTO DA CARTEIRA (F1.16 · ref. 02 §4.1).
@@ -127,7 +129,7 @@ export function ClientsPanel({
   const [colMenuOpen, setColMenuOpen] = useState(false);
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = getPreference(STORAGE_KEY);
       if (raw) {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) {
@@ -145,7 +147,7 @@ export function ClientsPanel({
         ? prev.filter((k) => k !== key)
         : [...prev, key];
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        setPreference(STORAGE_KEY, JSON.stringify(next));
       } catch {
         /* ignora */
       }
@@ -166,7 +168,7 @@ export function ClientsPanel({
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(GROUP_KEY_STORAGE);
+      const raw = getPreference(GROUP_KEY_STORAGE);
       if (raw && GROUP_OPTIONS.some((o) => o.value === raw)) setGroupBy(raw as GroupKey);
     } catch {
       /* ignora localStorage indisponível */
@@ -175,7 +177,7 @@ export function ClientsPanel({
   function changeGroupBy(v: string) {
     setGroupBy(v as GroupKey);
     try {
-      localStorage.setItem(GROUP_KEY_STORAGE, v);
+      setPreference(GROUP_KEY_STORAGE, v);
     } catch {
       /* ignora */
     }
@@ -276,7 +278,7 @@ export function ClientsPanel({
                   onChange={toggleAll}
                 />
               </TableHead>
-              <TableHead>Cliente</TableHead>
+              <TableHead className="min-w-[220px]">Cliente</TableHead>
               {cols.map((c) => (
                 <TableHead key={c.key} className={c.thClass}>
                   {c.header}
@@ -352,9 +354,13 @@ export function ClientsPanel({
                       checked={selected.has(c.id)}
                       onChange={() => toggleOne(c.id)}
                     />
-                    <Link href={`/clientes/${c.id}`} className="hover:underline">
+                    <Link href={`/clientes/${c.id}`} className="font-medium text-foreground hover:text-accent-foreground hover:underline">
                       {c.name}
                     </Link>
+                    {c.archivedAt && (
+                      <span className="text-[10px] uppercase text-muted-foreground">arquivado</span>
+                    )}
+                    <CoherenceBadge alerts={c.coherence} />
                   </span>
                 }
                 aside={

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ "$(git branch --show-current)" != feat/contratos-etapa-1-dominio ]; then
+  echo "Commit local salvo; envio automático restrito à branch de contratos." >&2; exit 0
+fi
+if ! git push origin refs/heads/feat/contratos-etapa-1-dominio:refs/heads/feat/contratos-etapa-1-dominio; then
+  echo "ATENÇÃO: commit salvo LOCALMENTE, mas o push falhou. Confira rede/acesso e execute git push. Não há backup remoto deste commit ainda." >&2
+  exit 1
+fi

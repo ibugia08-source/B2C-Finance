@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { showUndoToast } from "@/components/undo-toast";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { CalendarClock, Trash2 } from "lucide-react";
+import { WORKSPACE_TIMEZONE } from "@/lib/format";
 import {
   agendarRelatorioAction, removerAgendamentoAction,
 } from "@/lib/actions/relatorios-agendados";
@@ -114,7 +115,7 @@ export function PainelDeAgendamentos({
                     {a.frequency === "MENSAL" ? "Mensal" : "Semanal"} ·{" "}
                     {a.recipients.join(", ")}
                     {a.lastRunAt
-                      ? ` · último envio ${new Intl.DateTimeFormat("pt-BR").format(new Date(a.lastRunAt))}`
+                      ? ` · último envio ${new Intl.DateTimeFormat("pt-BR", { timeZone: WORKSPACE_TIMEZONE }).format(new Date(a.lastRunAt))}`
                       : " · ainda não enviado"}
                   </p>
                 </div>

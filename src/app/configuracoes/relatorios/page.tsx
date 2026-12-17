@@ -1,3 +1,4 @@
+import { guardaDeModulo } from "@/components/modulo-oculto";
 import { PageHeader } from "@/components/page-header";
 import { requirePagePermission, can } from "@/lib/auth/viewer";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 export default async function RelatoriosAgendadosPage() {
   const viewer = await requirePagePermission("configuracoes.visualizar");
+  const bloqueio = await guardaDeModulo("relatorios_agendados");
+  if (bloqueio) return bloqueio;
   const agendamentos = await prisma.scheduledReport.findMany({
     orderBy: { createdAt: "asc" },
     select: {

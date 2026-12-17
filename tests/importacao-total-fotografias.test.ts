@@ -102,7 +102,7 @@ describe("F1.14 — fotografias da importação", () => {
 
     // ClosingPeriod CLOSED faz a geração PULAR o mês (o definitivo prevalece).
     const ws = await runWithoutScope(async () =>
-      prisma.workspace.findFirstOrThrow({ select: { id: true } })
+      prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } })
     );
     const periodo = await runWithoutScope(async () =>
       prisma.closingPeriod.create({

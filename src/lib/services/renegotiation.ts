@@ -125,6 +125,11 @@ export async function renegociar(
           // O CAMPO QUE FAZ A REGRA VALER: parcela de acordo liquida dívida
           // antiga e não reconhece receita nova.
           recognitionMode: "SETTLEMENT_ONLY",
+          // Tipo coerente com o que a parcela é: recuperação de dívida antiga.
+          // Sem isto ela caía no default MRR e parecia mensalidade nova (plano
+          // de reestruturação §1.1). Só vale para parcelas NOVAS: as já
+          // gravadas não são alteradas — a leitura ignora SETTLEMENT_ONLY.
+          revenueType: "RECOVERY",
           billingKind: "ONE_TIME",
           settlementOfId: acordo.id,
         },

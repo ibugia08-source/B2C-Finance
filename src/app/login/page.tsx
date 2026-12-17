@@ -1,6 +1,11 @@
+import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { BrandAuthPanel, BrandLogo } from "@/components/brand";
 import { LoginForm } from "./login-form";
+import { demoAcessoHabilitado } from "@/lib/auth/demo-access";
+
+// O botão de demonstração depende do ambiente lido NA REQUISIÇÃO.
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Entrar — B2C Finance",
@@ -26,12 +31,14 @@ export const metadata = {
  * margem automática recentraliza quando cabe e simplesmente flui quando
  * não cabe — centralizar por alinhamento cortaria o topo.
  */
-export default function LoginPage({
-  searchParams,
-}: {
-  searchParams?: { sessao?: string };
-}) {
+export default async function LoginPage(
+  props: {
+    searchParams?: Promise<{ sessao?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const sessaoEncerrada = searchParams?.sessao === "encerrada";
+  const demo = demoAcessoHabilitado();
 
   return (
     <div className="min-h-[100svh] bg-background text-foreground lg:grid lg:grid-cols-2">
@@ -100,10 +107,28 @@ export default function LoginPage({
           <div className="mt-7">
             <LoginForm />
           </div>
+
+          {/* Só aparece com o modo demo ligado (decisão do servidor). A
+              rota /demo confere de novo — o botão não é a trava. */}
+          {demo && (
+            <form method="post" action="/demo" className="mt-4">
+              <button
+                type="submit"
+                className="flex min-h-touch w-full items-center justify-center rounded-input border border-warning/40 bg-warning-soft px-4 text-body font-medium text-warning transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Entrar como demonstração
+              </button>
+              <p className="mt-1.5 text-center text-caption text-muted-foreground">
+                Ambiente de demonstração — dados fictícios
+              </p>
+            </form>
+          )}
         </div>
 
         <footer className="px-5 pb-8 pt-4 text-center text-caption text-muted-foreground sm:px-6">
           B2C Finance · Um produto B2C Gestão
+          <span className="mx-2" aria-hidden>·</span>
+          <Link href="/privacidade" className="underline">Privacidade</Link>
         </footer>
       </main>
     </div>

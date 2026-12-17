@@ -28,8 +28,10 @@ import type { DiaDoFluxo, TipoDeLancamento } from "@/lib/services/cash-flow";
 const ROTULO: Record<TipoDeLancamento, string> = {
   COBRANCA: "Cobrança",
   DESPESA: "Despesa",
+  DESPESA_VENCIDA: "Despesas vencidas",
   FATURA: "Fatura de cartão",
   FOLHA: "Folha",
+  PASSIVO: "Parcela de passivo",
 };
 
 export function DiasDoFluxo({

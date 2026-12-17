@@ -40,8 +40,8 @@ export function PastDelinquencyDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setError(null); }}>
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <AlertTriangle className="h-4 w-4 mr-1 text-amber-500" /> Adicionar inadimplência anterior
+        <Button variant="ghost">
+          <AlertTriangle className="h-4 w-4 mr-1 text-warning" /> Adicionar inadimplência anterior
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

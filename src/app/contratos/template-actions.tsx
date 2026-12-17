@@ -167,7 +167,8 @@ export function TemplateActions({
   generateHref,
 }: {
   template: TemplateLite;
-  generateHref: string;
+  /** null = sem versão publicada: o botão leva ao modelo para revisar e publicar. */
+  generateHref: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -176,11 +177,17 @@ export function TemplateActions({
 
   return (
     <div className="flex items-center gap-0.5 justify-end">
-      <Button size="sm" variant="outline" asChild className="mr-1">
-        <Link href={generateHref} title="Gerar contrato a partir de Modelo">
-          <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar contrato
-        </Link>
-      </Button>
+      {generateHref ? (
+        <Button size="sm" variant="outline" asChild className="mr-1">
+          <Link href={generateHref} title="Gerar contrato a partir de Modelo">
+            <FileSignature className="h-3.5 w-3.5 mr-1" /> Gerar contrato
+          </Link>
+        </Button>
+      ) : (
+        <Button size="sm" variant="outline" asChild className="mr-1">
+          <Link href={`/contratos/${template.id}`} title="Revisar e publicar a versão do modelo">Revisar e publicar</Link>
+        </Button>
+      )}
       <Button size="icon" variant="ghost" asChild title="Baixar modelo original">
         <a href={`/api/arquivos/modelo/${template.id}`}>
           <Download className="h-4 w-4" />

@@ -1,4 +1,4 @@
-import { NAV_AREAS, type UserLike } from "@/components/nav-items";
+import { visibleAreas, type UserLike } from "@/components/nav-items";
 
 /**
  * REGISTRO DE COMANDOS (F1.14 · ref. 02 §3).
@@ -80,7 +80,9 @@ export function visibleCommands(user: UserLike): Command[] {
   const set = new Set(user.permissions);
   const pode = (p?: string) => !p || isAdmin || set.has(p);
 
-  const navegacao: Command[] = NAV_AREAS.flatMap((area) =>
+  // Mesmo filtro do menu: módulo oculto (lib/modulos.ts) não aparece na
+  // paleta, nem para o ADMIN.
+  const navegacao: Command[] = visibleAreas(user).flatMap((area) =>
     area.pages.map((p) => ({
       id: `ir.${p.href}`,
       label: p.label,

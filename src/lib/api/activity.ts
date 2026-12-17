@@ -59,7 +59,8 @@ export function higienizar(v: unknown, nivel = 0): unknown {
  */
 export function origemDaChamada(req: Request): ActivitySource {
   const v = (req.headers.get("x-b2c-source") ?? "").trim().toLowerCase();
-  if (v === "n8n") return "N8N";
+  // "n8n-contracts" (workflows de contratos) também é n8n.
+  if (v === "n8n" || v.startsWith("n8n-")) return "N8N";
   if (v === "whatsapp") return "WHATSAPP";
   if (v === "telegram") return "TELEGRAM";
   return "API";

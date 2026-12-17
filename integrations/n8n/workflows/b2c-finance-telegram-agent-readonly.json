@@ -2302,7 +2302,7 @@
       "catalogVersion": "1.1.0",
       "apiVersion": "v1",
       "readOnly": true,
-      "knowledgeVersion": "1.0.0+5c189ea26dc2",
+      "knowledgeVersion": "1.0.0+48bdb8714c66",
       "knowledgeCollection": "b2c_finance_conhecimento",
       "systemPrompt": "docs/AI_AGENT_SYSTEM_PROMPT.md (prompt-base + prompt-leitura)",
       "requiredScopes": [

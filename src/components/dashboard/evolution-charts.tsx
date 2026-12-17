@@ -102,16 +102,14 @@ export function MrrTcvChart({ data }: { data: MrrTcvPoint[] }) {
       title="Evolução de MRR e TCV"
       question="Como a receita recorrente e os contratos fechados evoluíram mês a mês?"
       actions={
-        <div role="group" aria-label="Período do gráfico" className="inline-flex rounded-lg border p-0.5">
+        <div role="group" aria-label="Período do gráfico" className="segmented">
           {JANELAS.map((j) => (
             <button
               key={j}
               type="button"
               aria-pressed={meses === j}
               onClick={() => setMeses(j)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                meses === j ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
+              className="segmented-item h-7 px-2.5 text-caption"
             >
               {j} meses
             </button>

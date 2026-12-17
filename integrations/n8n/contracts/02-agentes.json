@@ -1,0 +1,438 @@
+{
+  "name": "B2C Contratos | 02 Agentes de elaboração e revisão | RASCUNHO",
+  "nodes": [
+    {
+      "id": "3a50e02d-880e-548c-919c-60d9510ee982",
+      "name": "Sobre os agentes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -350
+      ],
+      "parameters": {
+        "content": "## B2C Contratos — RASCUNHO\nBackend novo ainda precisa ser implementado no VS Code. Não publicado. Configuração.enabled=false impede chamadas inclusive em execução manual.\nCredenciais são referências, sem segredos. Não usar token de Telegram nem credencial de produção para teste de assinatura.\nEspecificação: 03-CONTRATO-DE-INTEGRACAO.md. Owner, permissões, aprovação e idempotência são verificados pelo Finance.",
+        "width": 650,
+        "height": 300,
+        "color": 5
+      }
+    },
+    {
+      "id": "0964ad10-455e-5763-8de4-61389bb9cc64",
+      "name": "Perfis de agente",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -400
+      ],
+      "parameters": {
+        "content": "## Perfis versionados no Finance\nextractor → drafter → commercial_reviewer → risk_reviewer → final_reviewer.\neditor atende ajustes pelo chat. Etapas dependem de dados/pré-condições do dossiê.\nResponses com JSON Schema, contexto isolado, store=false. O modelo não aprova nem envia.\nPrompt, dados, fontes e resultados ficam ligados à versão/hash. Research jurídico é tarefa separada com fontes oficiais.",
+        "width": 850,
+        "height": 300,
+        "color": 5
+      }
+    },
+    {
+      "id": "4dbfd40d-d796-58a4-b77b-82baab64925e",
+      "name": "Agenda",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -300,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/1 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1928f90f-fa18-510b-8849-39ec9f7ea5ff",
+      "name": "Teste manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bfe12215-d673-53a3-bfe0-196ff3128eb4",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Rascunho: habilitar somente após backend, credenciais e homologação.\nconst enabled = false;\nif (!enabled) return [];\nreturn [{json:{apiBase:'https://finance.b2cgestao.com.br/api/v1/contract-automation',protocolVersion:'1'}}];"
+      }
+    },
+    {
+      "id": "161cc47f-a934-54e4-a8ad-e2f715e8f569",
+      "name": "Reservar tarefa IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tasks/claim' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-claim-ai-' + $workflow.id + '-' + $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({protocolVersion:'1',channel:'AI',executionId:String($execution.id),leaseSeconds:600}) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_IA",
+          "name": "B2C Contratos IA"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "8b97100c-ded8-5d7b-b437-577a943d188d",
+      "name": "Validar tarefa IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nif(r.success!==true || !r.data || !Object.prototype.hasOwnProperty.call(r.data,'task')) throw new Error('INVALID_CLAIM_RESPONSE');\nconst t=r.data.task; if(t===null) return [];\nif(!t || !/^[A-Za-z0-9_-]{1,128}$/.test(t.id) || typeof t.leaseToken!=='string' || t.leaseToken.length<16 || t.channel!=='AI' || ![\"extractor\", \"drafter\", \"commercial_reviewer\", \"risk_reviewer\", \"editor\", \"final_reviewer\"].includes(t.kind)) throw new Error('INVALID_TASK');\nif(!Number.isFinite(Date.parse(t.leaseExpiresAt)) || Date.parse(t.leaseExpiresAt)<=Date.now()) throw new Error('LEASE_EXPIRED');\nreturn [{json:t}];"
+      }
+    },
+    {
+      "id": "465cf05c-ac1d-5264-941c-26fbb79e99f7",
+      "name": "Obter contexto autorizado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tasks/' + $('Validar tarefa IA').first().json.id + '/ai-context' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-context-' + $json.id + '-' + $json.attempt }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({protocolVersion:'1',leaseToken:$json.leaseToken}) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_IA",
+          "name": "B2C Contratos IA"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "e4fbe088-ca2a-5fd2-b944-79ab5989f789",
+      "name": "Validar contexto e modelo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        830,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nif(r.success!==true || !r.data || typeof r.data.contextHash!=='string') throw new Error('INVALID_AI_CONTEXT');\nconst p=r.data.request;\nconst models=['gpt-6.1-sol','gpt-6-astra'];\nif(!p || !models.includes(p.model) || typeof p.instructions!=='string' || !Array.isArray(p.input) || p.tools || p.background || p.stream) throw new Error('UNSUPPORTED_AI_REQUEST');\nif(!p.text || p.text.format?.type!=='json_schema' || p.text.format.strict!==true || typeof p.text.format.schema!=='object' || p.text.format.schema===null) throw new Error('MISSING_STRICT_SCHEMA');\nif(!['low','medium','high'].includes(p.reasoning?.effort) || !Number.isInteger(p.max_output_tokens) || p.max_output_tokens<1000 || p.max_output_tokens>16000) throw new Error('INVALID_MODEL_BUDGET');\nif(JSON.stringify(p).length>200000) throw new Error('CONTEXT_REQUIRES_CHUNKING');\n// Proibir entradas que solicitem funções/arquivos remotos fora do pacote textual.\nif(p.input.some(m=>!m || m.role!=='user' || typeof m.content!=='string')) throw new Error('UNSUPPORTED_INPUT');\nconst request={model:p.model,instructions:p.instructions,input:p.input,text:p.text,reasoning:p.reasoning,max_output_tokens:p.max_output_tokens,store:false};\nreturn [{json:{request,contextHash:r.data.contextHash}}];"
+      }
+    },
+    {
+      "id": "80aee1f9-9d02-5a65-8c69-10998ea06f43",
+      "name": "OpenAI Responses — agente selecionado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "CONFIGURAR_OPENAI_CONTRATOS",
+          "name": "OpenAI Contratos"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "0c0a1513-61ad-5dc4-bc2c-7d9e35a97ad6",
+      "name": "Interpretar resposta sem aprovar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1270,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const http=$input.first().json;\nconst data=http.body || {};\nconst task=$('Validar tarefa IA').first().json;\nconst context=$('Validar contexto e modelo').first().json;\nlet status='failed', failureCode='PROVIDER_HTTP_ERROR', output=null;\nif(http.statusCode>=200 && http.statusCode<300){\n const refusal=(data.output||[]).some(o=>(o.content||[]).some(c=>c.type==='refusal'));\n if(refusal){status='refused';failureCode='MODEL_REFUSAL';}\n else if(data.status!=='completed'){status='incomplete';failureCode='MODEL_INCOMPLETE';}\n else {\n  const txt=(data.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');\n  try {output=JSON.parse(txt); if(!output || typeof output!=='object' || Array.isArray(output)) throw new Error(); status='completed';failureCode=null;} catch {failureCode='INVALID_OUTPUT_JSON';}\n }\n}\nreturn [{json:{leaseToken:task.leaseToken,contextHash:context.contextHash,responseId:typeof data.id==='string'?data.id:null,providerStatus:status,output,usage:data.usage||null,failureCode}}];"
+      }
+    },
+    {
+      "id": "7fcb01d1-4767-528c-85aa-f2b2000d94dd",
+      "name": "Registrar resultado e próximo estágio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1490,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tasks/' + $('Validar tarefa IA').first().json.id + '/ai-result' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-result-' + $('Validar tarefa IA').first().json.id + '-' + $('Validar tarefa IA').first().json.attempt }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_IA",
+          "name": "B2C Contratos IA"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "2d1ceb25-b6d0-5889-b667-f86cbf9dbf36",
+      "name": "Resumo da tarefa IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1710,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json; if(r.success!==true) throw new Error('AI_RESULT_NOT_ACCEPTED'); return [{json:{taskState:r.data.taskState,nextStep:r.data.nextStep||null}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Agenda": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teste manual": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Reservar tarefa IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar tarefa IA": {
+      "main": [
+        [
+          {
+            "node": "Validar tarefa IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar tarefa IA": {
+      "main": [
+        [
+          {
+            "node": "Obter contexto autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter contexto autorizado": {
+      "main": [
+        [
+          {
+            "node": "Validar contexto e modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar contexto e modelo": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Responses — agente selecionado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Responses — agente selecionado": {
+      "main": [
+        [
+          {
+            "node": "Interpretar resposta sem aprovar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpretar resposta sem aprovar": {
+      "main": [
+        [
+          {
+            "node": "Registrar resultado e próximo estágio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar resultado e próximo estágio": {
+      "main": [
+        [
+          {
+            "node": "Resumo da tarefa IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 300
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "b2cContracts": {
+      "version": "1",
+      "kind": "ai-worker",
+      "status": "DRAFT_BACKEND_REQUIRED",
+      "generatedBy": "n8n/build_package.py"
+    }
+  }
+}

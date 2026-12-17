@@ -23,6 +23,7 @@ import {
 import { isRevenueActiveStatus } from "@/lib/client-status";
 import { toCompetence, todayKey } from "@/lib/competence";
 import { PageSizeSelect } from "./page-size-select";
+import { carregarAlertasDeCoerencia } from "@/lib/services/coherence-alerts";
 import { PAGE_SIZES, MONTH_LABEL } from "./_meta";
 import { getValidDueDateForMonth } from "@/lib/financial/due-date";
 import type { DelinquencyValue } from "./_meta";
@@ -197,6 +198,7 @@ async function ClientesPageInner({
       contractIndefinite: true,
       startedAt: true,
       notes: true,
+      archivedAt: true,
     },
   });
   // Colunas estilo planilha (F5) — em lote e SEQUENCIAL (pool do Prisma).
@@ -220,9 +222,11 @@ async function ClientesPageInner({
   const risksById = await getClientRiskLevels(pageIds);
   // Próxima alteração programada (aviso discreto na linha) e histórico que
   // precisa de conferência — em lote, só da página.
-  const [programadas, revisar] = await Promise.all([
+  // Incoerências status × cobrança (selo na linha) — em lote, só da página.
+  const [programadas, revisar, incoerencias] = await Promise.all([
     getScheduledStatusChanges(pageIds, hoje),
     getClientsNeedingStatusReview(),
+    carregarAlertasDeCoerencia(pageIds, { today: hoje }),
   ]);
   const rowById = new Map(rowsRaw.map((r) => [r.id, r]));
   const clients: ClientRow[] = pageIds
@@ -276,6 +280,8 @@ async function ClientesPageInner({
           return risk ? { level: risk.riskLevel, label: risk.payerLabel } : null;
         })(),
         notes: r.notes,
+        archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
+        coherence: incoerencias.get(r.id) ?? [],
       };
     });
 
@@ -421,9 +427,7 @@ async function ClientesPageInner({
 }
 
 // T7 — o p95 desta tela é medido contra o orçamento de 03 §4.7.
-export default async function ClientesPage(
-  ...args: Parameters<typeof ClientesPageInner>
-) {
+export default async function ClientesPage(props: { searchParams: Promise<Search> }) {
   const { medir } = await import("@/lib/observability");
-  return medir("page:clientes", () => ClientesPageInner(...args));
+  return medir("page:clientes", async () => ClientesPageInner({ searchParams: await props.searchParams }));
 }

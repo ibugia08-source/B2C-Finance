@@ -3,6 +3,7 @@ import { runWithOwner } from "@/lib/auth/owner-scope";
 import { BrandLogo } from "@/components/brand";
 import { prefillValue, type PrefillClient } from "@/lib/docx/prefill";
 import type { TemplateVariable } from "@/lib/docx/template";
+import { isPublicFormVariable } from "@/lib/contracts/fields";
 import { PublicContractForm } from "./public-form";
 
 export const dynamic = "force-dynamic";
@@ -33,11 +34,12 @@ function Unavailable() {
  * próprio link (runWithOwner). Sem sessão, o escopo do Prisma é fail-closed —
  * por isso o link é um modelo global e o restante roda sob o dono explícito.
  */
-export default async function PublicContractFormPage({
-  params,
-}: {
-  params: { token: string };
-}) {
+export default async function PublicContractFormPage(
+  props: {
+    params: Promise<{ token: string }>;
+  }
+) {
+  const params = await props.params;
   const link = await prisma.contractFormLink.findUnique({
     where: { token: params.token },
   });
@@ -65,18 +67,14 @@ export default async function PublicContractFormPage({
   });
   if (!data) return <Unavailable />;
 
-  const variables = (data.template.variables as unknown as TemplateVariable[]) ?? [];
-  const meta = {
-    defaultDueDay: data.template.defaultDueDay,
-    durationMonths: data.template.durationMonths,
-    monthlyAmount:
-      data.template.monthlyAmount != null ? Number(data.template.monthlyAmount) : null,
-    totalAmount:
-      data.template.totalAmount != null ? Number(data.template.totalAmount) : null,
-  };
+  // Só perguntas CADASTRAIS (empresa e representante). Preço, prazo, datas e
+  // escopo pertencem à ficha comercial interna — nem aparecem aqui (C19).
+  const variables = ((data.template.variables as unknown as TemplateVariable[]) ?? []).filter(
+    isPublicFormVariable
+  );
   const defaults: Record<string, string> = {};
   for (const v of variables) {
-    defaults[v.rawName] = prefillValue(v, data.client, meta);
+    defaults[v.rawName] = prefillValue(v, data.client);
   }
 
   return (
@@ -89,8 +87,8 @@ export default async function PublicContractFormPage({
               {data.template.name}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Preencha os dados abaixo para prepararmos o seu contrato. Leva
-              menos de 2 minutos.
+              Preencha os dados da empresa e de quem vai assinar. As condições
+              comerciais já combinadas são preenchidas pela equipe B2C.
             </p>
           </div>
           <div className="px-6 sm:px-8 py-6">
@@ -101,7 +99,7 @@ export default async function PublicContractFormPage({
             />
           </div>
         </div>
-        <p className="mt-4 text-center text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <p className="mt-4 text-center text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
           B2C Finance · Um produto B2C Gestão · dados usados apenas para a
           preparação do contrato
         </p>

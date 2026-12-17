@@ -55,7 +55,7 @@ export const PropostaBody = z
     /** Id da entidade alvo (cobrança, cliente, despesa, oportunidade, chave da ação da rotina). */
     targetId: alvo,
     /** Corpo da rota de escrita (o mesmo contrato de POST/PATCH da API). */
-    input: z.record(z.unknown()).default({}),
+    input: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 

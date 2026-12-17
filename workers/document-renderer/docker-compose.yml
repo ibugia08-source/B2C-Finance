@@ -1,0 +1,44 @@
+# Dois contêineres, mesmo imagem:
+#  · gateway  — API autenticada; fala com o Finance (rede);
+#  · renderer — LibreOffice SEM REDE (network_mode: none); só vê a pasta de spool.
+# Um documento de cliente nunca é convertido num processo com acesso à rede.
+services:
+  gateway:
+    build: .
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      RENDER_EXECUTOR: spool
+      SPOOL_DIR: /spool
+      DATA_DIR: /data
+      RENDER_WORKER_TOKEN: ${RENDER_WORKER_TOKEN:?defina RENDER_WORKER_TOKEN}
+      RENDER_CALLBACK_SECRET: ${RENDER_CALLBACK_SECRET:?defina RENDER_CALLBACK_SECRET}
+      FINANCE_CALLBACK_URL: ${FINANCE_CALLBACK_URL:?defina FINANCE_CALLBACK_URL}
+      RESULT_TTL_HOURS: "24"
+    ports: ["127.0.0.1:8787:8787"]
+    volumes: [spool:/spool, data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  renderer:
+    build: .
+    command: ["node", "src/renderer-loop.mjs"]
+    network_mode: none
+    environment:
+      SPOOL_DIR: /spool
+      RENDER_TIMEOUT_MS: "90000"
+      MAX_PDF_BYTES: "26214400"
+    volumes: [spool:/spool]
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    pids_limit: 256
+    cpus: 1.5
+    restart: unless-stopped
+volumes:
+  spool: {}
+  data: {}

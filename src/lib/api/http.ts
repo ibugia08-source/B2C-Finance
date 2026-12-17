@@ -199,7 +199,10 @@ export function defineEndpoint<
   const kind = opts.write ? ("WRITE" as const) : ("READ" as const);
   const action = opts.write?.operation ?? opts.action;
 
-  return async (req: Request, route?: { params?: Record<string, string | string[]> }): Promise<Response> => {
+  // Next 15 valida a segunda assinatura; chamadas internas sem parâmetros continuam válidas.
+  function endpoint(req: Request): Promise<Response>;
+  function endpoint(req: Request, route: { params: Promise<Record<string, string | string[]>> }): Promise<Response>;
+  async function endpoint(req: Request, route?: { params?: Promise<Record<string, string | string[]>> }): Promise<Response> {
     const inicio = Date.now();
     const requestId = novoRequestId(req);
     const source = origemDaChamada(req);
@@ -279,7 +282,7 @@ export function defineEndpoint<
       // — e o agente acharia que filtrou.
       const q = (opts.query ?? z.object({}).strict()).safeParse(queryDe(req));
       if (!q.success) throw erroDeValidacao("query", q.error);
-      const p = (opts.params ?? z.object({}).passthrough()).safeParse(route?.params ?? {});
+      const p = (opts.params ?? z.object({}).passthrough()).safeParse((await route?.params) ?? {});
       if (!p.success) throw erroDeValidacao("params", p.error);
       let corpo: unknown = undefined;
       if (opts.body) {
@@ -334,7 +337,7 @@ export function defineEndpoint<
       const ctx = apiDomainContext(auth, requestId);
       const a = auth;
       const out = await runWithPrincipal(auth.ownerId, auth.principal, async () =>
-        await handler({ req, auth: a, ctx, query: q.data, params: p.data, body: corpo as z.output<B>, requestId, idempotencyKey: chave })
+        await handler({ req, auth: a, ctx, query: q.data as z.output<Q>, params: p.data as z.output<P>, body: corpo as z.output<B>, requestId, idempotencyKey: chave })
       );
       const status = out.status ?? 200;
       const sucesso = corpoDeSucesso(out.data, requestId, {
@@ -388,7 +391,8 @@ export function defineEndpoint<
       }
       return responder(err.status, corpoErro, requestId, cabecalhosDeErro(err));
     }
-  };
+  }
+  return endpoint;
 }
 
 // ---------------------------------------------------------------------------

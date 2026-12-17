@@ -58,7 +58,7 @@ export function MobileHeader({
         </div>
       )}
       <div className="flex items-center gap-1">
-        {showTheme && <ThemeToggle className="scale-75 origin-right" />}
+        {showTheme && <ThemeToggle className="hidden sm:inline-flex" />}
         {showUser && user && <UserMenu user={user} compact />}
       </div>
     </div>

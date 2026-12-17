@@ -17,13 +17,15 @@ import {
   CYCLE_STATUS_LABEL,
 } from "@/lib/services/receivables-cycle";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { HandCoins } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { requirePagePermission, can } from "@/lib/auth/viewer";
 import { getReceiptsSummary } from "@/lib/services/revenue-metrics";
+import { getRecebimentosMes, totaisDaGestaoDoMes } from "@/lib/metrics/recebimentos-mes";
+import { percentualFolhaDoPeriodo } from "@/lib/metrics/engine";
+import { periodOfMonth } from "@/lib/period";
 import { getExpenseSummary } from "@/lib/services/expense-metrics";
 import { getPayrollSummary } from "@/lib/services/finance-metrics";
 import { BillingDialog } from "./billing-dialog";
@@ -48,6 +50,9 @@ import {
 } from "./month-sections";
 import { getRenewalPanel } from "@/lib/services/renewal-metrics";
 import type { BillingMessageInput } from "@/lib/billing-message";
+import { ListasDoMes } from "@/components/listas-do-mes";
+import { mesCivilAtual } from "@/lib/civil-date";
+import { separarPagouFalta, type ClienteAtivoLista } from "@/lib/listas-israel";
 
 /**
  * GESTÃO DO MÊS — a "aba mensal" da planilha do dono, numa página só:
@@ -109,11 +114,8 @@ async function RecebimentosPageInner({
 }) {
   const viewer = await requirePagePermission("recebimentos.visualizar");
 
-  const now = new Date();
-  const mes = parseMonthParam(searchParams.mes) ?? {
-    month: now.getMonth() + 1,
-    year: now.getFullYear(),
-  };
+  // Mês padrão pelo calendário da Bahia — o mesmo do MonthNav (mesAtual).
+  const mes = parseMonthParam(searchParams.mes) ?? mesCivilAtual();
   const monthStart = new Date(mes.year, mes.month - 1, 1);
   const monthEnd = new Date(mes.year, mes.month, 1);
 
@@ -354,7 +356,10 @@ async function RecebimentosPageInner({
   );
 
   // ===== Painel do mês (5 métricas, sobre as cobranças do ciclo) =====
-  const chargeRows = baseRows.filter((r) => r.billingId && r.cycleStatus !== "REMOVED");
+  // Renegociada fica fora: o saldo dela está nas parcelas do acordo.
+  const chargeRows = baseRows.filter(
+    (r) => r.billingId && r.cycleStatus !== "REMOVED" && r.cycleStatus !== "RENEGOTIATED"
+  );
   const paidOf = (r: Row) => r.amountDue - r.openAmount;
   // A receber = o que ainda não foi pago no mês (a vencer + vencido).
   const kRecebido = chargeRows.reduce((s, r) => s + paidOf(r), 0);
@@ -484,6 +489,13 @@ async function RecebimentosPageInner({
 
   // ===== FASE B — resumo do mês (fontes oficiais, uma por vez) =====
   const receipts = await getReceiptsSummary(monthStart, monthEnd);
+  // FONTE ÚNICA de recebimentos (§4.1 do plano de reestruturação): os totais
+  // da seção Recebimentos e o "Faturamento esperado" saem daqui — a mesma
+  // função do motor (Dashboard), do relatório e da API.
+  const recebimentosMes = await getRecebimentosMes(
+    { year: mes.year, month: mes.month },
+    searchParams.cliente ? { clientId: searchParams.cliente } : {}
+  );
   const expenseSummary = gates.contas ? await getExpenseSummary(monthStart) : null;
   const payrollSummary = gates.folha
     ? await getPayrollSummary(mes.month, mes.year)
@@ -710,24 +722,45 @@ async function RecebimentosPageInner({
   ]
     .sort((a, b) => a._sort - b._sort)
     .map(({ _sort, ...r }) => r);
-  const recebimentosTotals = {
-    // PAID_OTHER_MONTH fica FORA do recebido: pela regra de fechamento, o
-    // valor conta como recuperação no mês do pagamento, não na competência
-    // original (a linha continua visível com o rótulo "Recebido em outro mês").
-    recebido:
-      billingRecebimentos
-        .filter((r) => r.status !== "PAID_OTHER_MONTH")
-        .reduce((s, r) => s + r.paidAmount, 0) +
-      avulsaRecebimentos
-        .filter((r) => r.status === "RECEIVED")
-        .reduce((s, r) => s + r.amount, 0),
-    aReceber: billingRows
-      .filter((r) => r.cycleStatus !== "REMOVED")
-      .reduce((s, r) => s + r.openAmount, 0),
-    atrasado: billingRows
-      .filter((r) => OWING.includes(r.cycleStatus))
-      .reduce((s, r) => s + r.openAmount, 0),
-  };
+  // Totais da FONTE ÚNICA (recebimentos-mes.ts). Antes eram somados aqui a
+  // partir das linhas e descartavam as PAID_OTHER_MONTH inteiras — a parte
+  // paga dentro do mês de uma cobrança quitada depois sumia, e a recuperação
+  // vinha do Income (valor cheio, com o excedente de pagamento a maior). A
+  // linha PAID_OTHER_MONTH continua visível; os totais mostram a ponte.
+  const recebimentosTotals = totaisDaGestaoDoMes(recebimentosMes);
+
+  // ===== LISTAS NO FORMATO DO ISRAEL (Fase 3, plano §6.3) =====
+  // Sem consulta nova: clientes ativos da competência (mesma linha do tempo
+  // da tabela) com o valor do cadastro, e quem pagou/quem falta a partir das
+  // cobranças de receita já buscadas.
+  const clientePorId = new Map(allClients.map((c) => [c.id, c]));
+  const ativosDaLista: ClienteAtivoLista[] = activeClients.map((c) => {
+    const full = clientePorId.get(c.id);
+    return {
+      id: c.id,
+      nome: c.name,
+      modalidade: c.modality,
+      valor:
+        c.modality === "MRR"
+          ? c.monthlyValue != null ? Number(c.monthlyValue) : null
+          : c.modality === "TCV" && full?.totalContractValue != null
+            ? Number(full.totalContractValue)
+            : null,
+    };
+  });
+  const pagouFalta = separarPagouFalta(
+    billingsRaw
+      .filter((b) => b.recognitionMode === "REVENUE")
+      .map((b) => ({
+        clientId: b.clientId,
+        nome: b.client.name,
+        modalidade: b.client.modality,
+        amount: Number(b.amount),
+        paidTotal: Number(b.paidTotal),
+        status: b.status,
+        dueDate: b.dueDate,
+      }))
+  );
 
   // Quadro próprio das RECEITAS EXTRAS (fim da tela): as mesmas linhas que
   // entram na lista unificada acima, agora com o exercício visível e a
@@ -808,14 +841,17 @@ async function RecebimentosPageInner({
   const folhaTotal = payrollSummary?.runId
     ? payrollSummary.total
     : folhaRows.reduce((s, r) => s + r.total, 0);
-  const folhaPct = payrollSummary?.runId
-    ? payrollSummary.folhaSobreReceita
-    : receipts.totalRevenue > 0
-      ? folhaTotal / receipts.totalRevenue
-      : 0;
+  // % da folha: a definição ÚNICA do motor (folha APPROVED/PAID líquida ÷
+  // faturamento da competência; rascunho fora; faturamento zero → null).
+  // Antes usava a receita em caixa (folhaSobreReceita) — um terceiro
+  // denominador, diferente do Dashboard e do Histórico Anual.
+  const folhaPct = gates.folha
+    ? (await percentualFolhaDoPeriodo(periodOfMonth(mes.year, mes.month))).value
+    : null;
 
   const sectionNavItems = [
     { href: "#clientes", label: "Clientes do mês", count: tableRows.length },
+    { href: "#listas", label: "Listas do mês", count: 3 },
     ...(gates.entradas
       ? [{ href: "#entradas", label: "Recebimentos", count: recebimentoRows.length }]
       : []),
@@ -842,8 +878,8 @@ async function RecebimentosPageInner({
   return (
     <div>
       <PageHeader
-        title="Gestão do Mês"
-        description={`A aba de ${monthLabelStr}: clientes, entradas, contas e folha num lugar só`}
+        title="Recebimentos do mês"
+        description={`Gestão de ${monthLabelStr}: quem pagou, quem falta, entradas, contas e folha num lugar só`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* F1.15 + F2.1: sem isto, quem abre a tela não sabe se está
@@ -917,17 +953,18 @@ async function RecebimentosPageInner({
         <MetricCard
           title="Faturamento esperado"
           value={formatBRL(receipts.expectedTotal)}
-          metrica="faturamento_esperado"
+          metrica="esperado_competencia"
           hint="tudo que foi cobrado na competência"
-          help="Soma de TODA cobrança com competência neste mês que não foi cancelada — mensalidade (MRR), parcela de contrato (TCV), implantação (setup), avulsa e upsell entram todas. Pagas e em aberto contam igual: é o que se esperava faturar, não o que entrou."
+          help="Soma de toda cobrança com competência neste mês que não foi cancelada nem renegociada — mensalidade (MRR), parcela de contrato (TCV), implantação (setup), avulsa e upsell. Pagas e em aberto contam igual: é o que se esperava faturar, não o que entrou. Parcelas de acordo e receita extra não entram."
         />
         <MetricCard
           title="Recebido no mês"
           value={formatBRL(receipts.totalRevenue)}
           basis="caixa"
           tone="pos"
-          hint="mensalidades + entradas"
-          help="Dinheiro efetivamente registrado como recebido dentro deste mês, incluindo entradas avulsas."
+          metrica="recebido_caixa"
+          hint="cobranças + outros recebimentos"
+          help="Dinheiro que entrou dentro deste mês: cobranças pagas no mês (inclui parciais, recuperações e adiantamentos) + outros recebimentos (receita extra manual e entradas avulsas). A ponte completa está no fim da seção Recebimentos do Mês."
         />
         <MetricCard
           title="% Realização"
@@ -998,13 +1035,16 @@ async function RecebimentosPageInner({
       {/* ===== Chips de status + Mais filtros ===== */}
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         {CHIPS.map((c) => (
-          <Link key={c.label} href={chipHref({ st: c.st })}>
-            <Badge variant={stFilter === c.st ? "default" : "outline"}>
-              {c.label}
-              {c.value != null && (
-                <span className="ml-1.5 font-normal opacity-75 tabular-nums">{c.value}</span>
-              )}
-            </Badge>
+          <Link
+            key={c.label}
+            href={chipHref({ st: c.st })}
+            aria-current={stFilter === c.st ? "true" : undefined}
+            className="chip"
+          >
+            {c.label}
+            {c.value != null && (
+              <span className="num font-normal opacity-80">{c.value}</span>
+            )}
           </Link>
         ))}
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
@@ -1056,6 +1096,23 @@ async function RecebimentosPageInner({
         cadastrar um novo cliente, acesse a{" "}
         <Link href="/clientes" className="underline">Gestão de Carteira</Link>.
       </p>
+      </section>
+
+      {/* ================= LISTAS DO MÊS (formato do Israel) ================= */}
+      <section id="listas" className="mt-8 scroll-mt-20">
+        <div className="mb-2">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Listas do mês</h2>
+          <p className="text-xs text-muted-foreground">
+            Prontas para copiar e colar no WhatsApp, ou exportar em CSV/PDF
+          </p>
+        </div>
+        <ListasDoMes
+          year={mes.year}
+          month={mes.month}
+          recebimentos={recebimentosMes}
+          ativos={ativosDaLista}
+          pagouFalta={pagouFalta}
+        />
       </section>
 
       {/* ================= RECEBIMENTOS DO MÊS ================= */}
@@ -1146,9 +1203,7 @@ async function RecebimentosPageInner({
 }
 
 // T7 — o p95 desta tela é medido contra o orçamento de 03 §4.7.
-export default async function RecebimentosPage(
-  ...args: Parameters<typeof RecebimentosPageInner>
-) {
+export default async function RecebimentosPage(props: { searchParams: Promise<Search> }) {
   const { medir } = await import("@/lib/observability");
-  return medir("page:cobrancas", () => RecebimentosPageInner(...args));
+  return medir("page:cobrancas", async () => RecebimentosPageInner({ searchParams: await props.searchParams }));
 }

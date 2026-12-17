@@ -7,17 +7,25 @@ import { getClientSummaries, getClientRiskProfile } from "@/lib/services/client-
 
 export const revalidate = 60;
 
-export default async function ClientDetailLayout({
-  params,
-  children,
-}: {
-  params: { id: string };
-  children: React.ReactNode;
-}) {
+export default async function ClientDetailLayout(
+  props: {
+    params: Promise<{ id: string }>;
+    children: React.ReactNode;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    children
+  } = props;
+
   const viewer = await requirePagePermission("clientes.visualizar");
   const canUpsell = can(viewer, "upsell.criar");
+  // Dossiês da central só entram no contador para quem vê contratos.
+  const canViewContracts = can(viewer, "contratos.visualizar");
+  const canGenerateContract = can(viewer, "contratos.gerar_contrato");
 
-  const [client, contracts, billings, payments, generatedContracts, documents, notes, history, summaries] =
+  const [client, contracts, contractCases, billings, payments, generatedContracts, documents, notes, history, summaries] =
     await Promise.all([
       prisma.client.findUnique({
         where: { id: params.id },
@@ -25,6 +33,9 @@ export default async function ClientDetailLayout({
       prisma.contract.count({
         where: { clientId: params.id },
       }),
+      canViewContracts
+        ? prisma.contractCase.count({ where: { clientId: params.id } })
+        : Promise.resolve(0),
       prisma.billing.count({
         where: { clientId: params.id, status: { not: "CANCELED" } },
       }),
@@ -83,7 +94,8 @@ export default async function ClientDetailLayout({
   });
 
   const tabCounts: TabsCount = {
-    contratos: contracts,
+    // Aba Contratos: dossiês da central + acordos comerciais (financeiro).
+    contratos: contractCases + contracts,
     cobrancas: billings,
     pagamentos: payments,
     documentos: generatedContracts + documents,
@@ -96,6 +108,9 @@ export default async function ClientDetailLayout({
   const { getNextScheduledStatusChange } = await import("@/lib/clients/status-history");
   const hoje = todayKey();
   const programada = await getNextScheduledStatusChange(client.id, hoje);
+  // Incoerências status × cobrança (aviso na ficha; só sinaliza).
+  const { carregarAlertasDoCliente } = await import("@/lib/services/coherence-alerts");
+  const incoerencias = await carregarAlertasDoCliente(client.id, { today: hoje });
 
   return (
     <div>
@@ -108,6 +123,9 @@ export default async function ClientDetailLayout({
           today: hoje,
           scheduled: programada ? { status: programada.status, from: programada.from } : null,
         }}
+        coherence={incoerencias}
+        podeGerarCobrancas={can(viewer, "recebimentos.gerar_cobranca")}
+        canGenerateContract={canGenerateContract}
         upsell={
           canUpsell
             ? { services: upsellServices, offers: upsellOffers }

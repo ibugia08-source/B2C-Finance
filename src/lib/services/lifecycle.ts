@@ -210,7 +210,9 @@ export async function cancelarCobrancasFuturas(
   db: any,
   filtro: { clientId?: string; contractId?: string },
   aPartirDe: { year: number; month: number },
-  motivo: string
+  motivo: string,
+  /** Quem cancelou (e-mail ou "sistema: …") — aparece em "Removidos do mês". */
+  canceladoPor: string | null = null
 ): Promise<number> {
   const depois = {
     OR: [
@@ -225,7 +227,12 @@ export async function cancelarCobrancasFuturas(
       paidTotal: 0,
       ...depois,
     },
-    data: { status: "CANCELED", canceledAt: new Date(), cancelReason: motivo },
+    data: {
+      status: "CANCELED",
+      canceledAt: new Date(),
+      cancelReason: motivo,
+      ...(canceladoPor ? { canceledBy: canceladoPor } : {}),
+    },
   });
   return r.count;
 }
@@ -238,7 +245,10 @@ export async function cancelarCobrancasFuturas(
  * termo seguia vigente e o NRR, a grade de avaliações, o painel do gestor e
  * as notificações continuavam contando o cliente (auditoria 25/09/2026).
  * Aqui: relação vira CHURNED com a data da saída, o termo vigente fecha
- * nela, e as mensalidades futuras sem pagamento são canceladas.
+ * nela, as mensalidades futuras sem pagamento são canceladas (com
+ * canceledBy) e os contratos vigentes (ACTIVE/RENEWAL/OVERDUE) passam a
+ * ENDED — sem apagar, com auditoria. Sem isto, o contrato esquecido "ativo"
+ * voltava a gerar cobrança no "Gerar cobranças do mês" (caso Livi Concept).
  */
 export async function encerrarRelacoes(
   clientId: string,
@@ -250,8 +260,28 @@ export async function encerrarRelacoes(
   const { auditUpdate } = await import("@/lib/audit");
   const ctx = await contextFromRequest({ reason: motivo ?? "Saída do cliente." });
   const mesSaida = { year: saida.getUTCFullYear(), month: saida.getUTCMonth() + 1 };
+  const contratos = await prisma.contract.findMany({
+    where: { clientId, status: { in: ["ACTIVE", "RENEWAL", "OVERDUE"] } },
+    select: { id: true, status: true, endDate: true, canceledAt: true },
+  });
 
   await prisma.$transaction(async (tx) => {
+    for (const c of contratos) {
+      // Fim = a saída (ou o fim já previsto, se vier antes).
+      const fim = c.endDate && c.endDate < saida ? c.endDate : saida;
+      await tx.contract.update({
+        where: { id: c.id },
+        data: { status: "ENDED", endDate: fim, canceledAt: c.canceledAt ?? saida },
+      });
+      await auditUpdate(
+        tx as any,
+        "Contract",
+        c.id,
+        { status: c.status, endDate: c.endDate, canceledAt: c.canceledAt },
+        { status: "ENDED", endDate: fim, canceledAt: c.canceledAt ?? saida },
+        ctx
+      );
+    }
     for (const r of relacoes) {
       if (r.lifecycleStatus === "CHURNED") continue;
       await tx.clientAgencyRelationship.update({
@@ -273,7 +303,13 @@ export async function encerrarRelacoes(
         ctx
       );
     }
-    await cancelarCobrancasFuturas(tx, { clientId }, mesSaida, "Cliente saiu da carteira");
+    await cancelarCobrancasFuturas(
+      tx,
+      { clientId },
+      mesSaida,
+      "Cliente saiu da carteira",
+      ctx.actorEmail ?? "sistema: saída do cliente"
+    );
   });
 }
 

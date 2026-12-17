@@ -5,6 +5,7 @@ import { revalidateFinance } from "@/lib/revalidate";
 import { z } from "zod";
 import { parseBRL, parseDateBR } from "@/lib/format";
 import { hojeCivilParaGravar } from "@/lib/civil-date";
+import { auditEvent, auditUpdate, auditCtxDeUsuario, paraTrilha } from "@/lib/audit";
 
 const SOURCE_TYPES = ["BANK_ACCOUNT", "PIX", "TRANSFER", "CASH"] as const;
 const INCOME_TYPES = [
@@ -44,7 +45,7 @@ const Schema = z.object({
 });
 
 export async function saveIncome(formData: FormData) {
-  await requirePermission("receitas.editar");
+  const viewer = await requirePermission("receitas.editar");
   try {
   const receivedAt =
     parseDateBR(String(formData.get("receivedAt") || "")) ?? hojeCivilParaGravar();
@@ -112,9 +113,16 @@ export async function saveIncome(formData: FormData) {
         error:
           "Esta entrada é o espelho de um pagamento de cobrança e não pode ser editada aqui. Para corrigir, exclua o pagamento na Gestão do Mês e registre de novo.",
       };
+    const antes = await prisma.income.findFirst({ where: { id: atual.id } });
     await prisma.income.update({ where: { id: atual.id }, data });
+    // F3: edição de receita na trilha (só o que mudou).
+    await auditUpdate(prisma as any, "Income", atual.id,
+      paraTrilha(antes as any, Object.keys(data)), data,
+      auditCtxDeUsuario(viewer, "Receita editada"));
   } else {
-    await prisma.income.create({ data });
+    const criada = await prisma.income.create({ data });
+    await auditEvent(prisma as any, "Income", criada.id, "CREATE",
+      auditCtxDeUsuario(viewer, `Receita lançada: ${data.description}`));
   }
 
   revalidateFinance();
@@ -127,11 +135,9 @@ export async function saveIncome(formData: FormData) {
 }
 
 export async function deleteIncome(id: string) {
-  await requirePermission("receitas.excluir");
-  const income = await prisma.income.findFirst({
-    where: { id },
-    select: { billingId: true, paymentId: true },
-  });
+  const viewer = await requirePermission("receitas.excluir");
+  // Linha inteira: é o retrato que vai para a trilha antes da exclusão.
+  const income = await prisma.income.findFirst({ where: { id } });
   if (!income) return { ok: false as const, error: "Entrada não encontrada." };
   // Entrada de CONCILIAÇÃO (espelho de um pagamento de cobrança) não se
   // apaga por aqui: sumir com ela deixaria a cobrança "paga" com um caixa
@@ -143,7 +149,19 @@ export async function deleteIncome(id: string) {
       error:
         "Esta entrada é o espelho de um pagamento de cobrança. Exclua o pagamento na Gestão do Mês (a cobrança reabre e o caixa é ajustado junto).",
     };
-  await prisma.income.delete({ where: { id } });
+  // A exclusão continua física (plano 4.6), mas agora deixa rastro: o
+  // retrato da entrada vai para o AuditLog NA MESMA transação do delete —
+  // ou os dois acontecem, ou nenhum.
+  const { auditRetrato } = await import("@/lib/audit-retrato");
+  await prisma.$transaction(async (tx) => {
+    await auditRetrato(tx, "Income", id, "DELETE", { antes: income }, {
+      origin: "UI",
+      reason: "Entrada excluída pela tela de Receitas.",
+      actorId: viewer.id,
+      actorEmail: viewer.email,
+    });
+    await tx.income.delete({ where: { id } });
+  });
   revalidateFinance();
   return { ok: true as const };
 }

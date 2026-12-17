@@ -1,23 +1,28 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { formatInstantBR } from "@/lib/format";
 import { runWithOwner } from "@/lib/auth/owner-scope";
 import { revalidateAgency } from "@/lib/revalidate";
-import { generateContractCore } from "@/lib/services/contract-generation";
+import { createCaseFromFormSubmission } from "@/lib/services/contract-generation";
+import { isCommercialVariable } from "@/lib/contracts/fields";
 import type { TemplateVariable } from "@/lib/docx/template";
 
 /**
  * ÚNICA server action PÚBLICA do sistema (sem getViewer, de propósito):
- * recebe a resposta do formulário /f/{token} e gera o contrato.
+ * recebe a resposta do formulário /f/{token}.
+ *
+ * Etapa 1 do módulo de contratos: a resposta vira uma ENTRADA no dossiê do
+ * contrato (dados da empresa e do representante + resposta original
+ * preservada). O formulário NÃO define preço, prazo, datas nem escopo — se o
+ * envio trouxer qualquer campo comercial, é recusado (C19). A equipe completa
+ * a ficha comercial e gera o documento pelo wizard interno.
  *
  * Segurança em camadas:
  *  - o token é opaco/inadivinhável e revalidado aqui (ativo + modelo ativo);
  *  - o dono vem do PRÓPRIO link (runWithOwner) — nunca de input do usuário;
- *  - só valores de variáveis CONHECIDAS do modelo entram (com limite de
- *    tamanho) — nada além disso é gravado;
+ *  - só variáveis CADASTRAIS conhecidas do modelo entram (limite de tamanho);
+ *  - reenvio idêntico não duplica a entrada (hash da resposta);
  *  - POSTs em /f/ passam pelo rate limit de IP do middleware;
- *  - quem responde NÃO recebe o arquivo — o contrato fica para revisão da
- *    equipe em /contratos.
+ *  - quem responde não recebe arquivo algum.
  */
 export async function submitPublicContractForm(
   formData: FormData
@@ -52,39 +57,52 @@ export async function submitPublicContractForm(
         };
       }
 
-      // Só variáveis que existem no modelo, com limite de tamanho.
       const variables = (template.variables as unknown as TemplateVariable[]) ?? [];
-      const known = new Set(variables.map((v) => v.rawName));
-      const values: Record<string, string> = {};
+      const byRaw = new Map(variables.map((v) => [v.rawName, v]));
+      const answers: Record<string, string> = {};
       for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (known.has(k) && typeof v === "string") values[k] = v.slice(0, 500);
+        const variable = byRaw.get(k);
+        if (!variable || typeof v !== "string") continue; // desconhecida: ignorada
+        if (isCommercialVariable(variable)) {
+          // Recusa explícita: condição comercial nunca vem do formulário.
+          return {
+            ok: false as const,
+            error: "Este formulário não aceita alteração de preço, prazo, datas ou escopo. Fale com a equipe B2C.",
+          };
+        }
+        answers[k] = v.slice(0, 500);
       }
 
-      // Nome do contrato: quem respondeu (variável mapeada ao nome) ou a data.
-      const nameVar = variables.find((v) => v.clientField === "client.name");
-      const respondent = nameVar ? (values[nameVar.rawName] ?? "").trim() : "";
-      const name = `${template.name} — ${
-        respondent || `formulário ${formatInstantBR(new Date())}`
-      }`;
+      const client = link.clientId
+        ? await prisma.client.findUnique({
+            where: { id: link.clientId },
+            select: {
+              name: true, legalName: true, document: true, email: true, phone: true,
+              address: true, legalRepresentative: true, city: true, state: true, segment: true,
+            },
+          })
+        : null;
 
-      const result = await generateContractCore({
-        template,
-        values,
-        name,
-        clientId: link.clientId,
+      const result = await createCaseFromFormSubmission({
         formLinkId: link.id,
+        clientId: link.clientId,
+        template,
+        answers,
+        client,
       });
       if (!result.ok) return result;
 
-      await prisma.contractFormLink.update({
-        where: { id: link.id },
-        data: { submissions: { increment: 1 } },
-      });
+      if (!result.duplicate) {
+        await prisma.contractFormLink.update({
+          where: { id: link.id },
+          data: { submissions: { increment: 1 } },
+        });
+      }
       revalidateAgency({ clientId: link.clientId ?? undefined });
       return { ok: true as const };
     });
   } catch {
     // Nunca vazar detalhes internos para o formulário público.
-    return { ok: false, error: "Algo deu errado ao gerar o contrato. Tente novamente." };
+    return { ok: false, error: "Algo deu errado ao enviar os dados. Tente novamente." };
   }
 }

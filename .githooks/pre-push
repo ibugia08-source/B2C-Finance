@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+expected=https://github.com/b2cgestao-dot/B2C-Finance-backup.git
+branch=refs/heads/feat/contratos-etapa-1-dominio
+if [ "$1" != origin ] || [ "$2" != "$expected" ]; then
+  echo "Push bloqueado: esta cópia usa somente o origin privado de desenvolvimento." >&2; exit 1
+fi
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_ref" != "$branch" ] || [ "$remote_ref" != "$branch" ]; then
+    echo "Push bloqueado: somente a branch de contratos está autorizada nesta cópia." >&2; exit 1
+  fi
+  if [ "$remote_sha" != 0000000000000000000000000000000000000000 ]; then
+    git merge-base --is-ancestor "$remote_sha" "$local_sha" || { echo "Push sem avanço linear bloqueado." >&2; exit 1; }
+  fi
+done

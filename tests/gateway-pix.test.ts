@@ -45,7 +45,7 @@ describe("F5.2 — link de pagamento e baixa automática", () => {
     // dono ANTERIOR volta no fim, porque o workspace é um singleton que os
     // outros arquivos de teste também usam.
     await runWithoutScope(async () => {
-      const ws = await prisma.workspace.findFirstOrThrow({ select: { id: true, ownerId: true } });
+      const ws = await prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, ownerId: true } });
       donoAnteriorDoWorkspace = ws.ownerId;
       await prisma.workspace.update({ where: { id: ws.id }, data: { ownerId: dono.id } });
     });
@@ -61,7 +61,7 @@ describe("F5.2 — link de pagamento e baixa automática", () => {
   afterAll(async () => {
     await runWithoutScope(async () => {
       await prisma.webhookInbox.deleteMany({ where: { source: "gateway" } });
-      const ws = await prisma.workspace.findFirstOrThrow({ select: { id: true } });
+      const ws = await prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
       await prisma.workspace.update({
         where: { id: ws.id },
         data: { ownerId: donoAnteriorDoWorkspace },

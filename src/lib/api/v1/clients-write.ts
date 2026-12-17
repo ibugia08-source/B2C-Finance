@@ -63,7 +63,7 @@ export const ClientPatchBody = z
     ...campos,
     status: z
       .undefined({
-        invalid_type_error:
+        error:
           "O status não se altera por PATCH: use POST /clients/{id}/status-changes, com a data de vigência.",
       })
       .optional(),
@@ -170,7 +170,16 @@ export async function atualizarClienteApi(ctx: DomainContext, id: string, b: z.o
     antes: atual as Record<string, unknown>, depois: (depois ?? {}) as Record<string, unknown>,
     motivo: "Cliente atualizado pela API",
   });
-  return (await inDomain(ctx, async () => await detalharClienteApi(id)))!;
+  // Compatibilidade (plano 4.2): a API continua trocando a modalidade como
+  // campo, mas AVISA que a troca não passou pelo fluxo (contrato, cobranças,
+  // termo). Campo ADICIONAL: só aparece quando há aviso.
+  const avisos: string[] = [];
+  if (depois && atual.modality !== depois.modality) {
+    if (depois.modality === "TCV") avisos.push("modalidade alterada sem gerar cobrança TCV");
+    else if (depois.modality === "MRR") avisos.push("modalidade alterada sem encerrar contrato TCV nem gerar mensalidades MRR");
+  }
+  const detalhe = (await inDomain(ctx, async () => await detalharClienteApi(id)))!;
+  return avisos.length > 0 ? { ...detalhe, avisos } : detalhe;
 }
 
 // ---------------------------------------------------------------------------

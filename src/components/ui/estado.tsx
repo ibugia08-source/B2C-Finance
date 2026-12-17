@@ -153,7 +153,7 @@ export function EstadoDaTela({
     <div className={cn("px-6 py-10 text-center", className)}>
       <div
         className={cn(
-          "mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full",
+          "mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-border-soft",
           tipo === "erro"
             ? "bg-danger-soft"
             : tipo === "nao-configurado" || tipo === "nao-gerado"
@@ -163,7 +163,7 @@ export function EstadoDaTela({
       >
         <Icone className={cn("h-5 w-5", TOM[tipo])} aria-hidden />
       </div>
-      <p className="text-body font-medium text-foreground">{titulo}</p>
+      <p className="text-body font-semibold text-foreground">{titulo}</p>
       {descricao && (
         <p className="mx-auto mt-1 max-w-md text-dense text-muted-foreground">
           {descricao}

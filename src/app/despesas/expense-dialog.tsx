@@ -15,8 +15,18 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { saveExpense } from "@/lib/actions/expenses";
 import { Plus } from "lucide-react";
-import { formatDateInput, formatDecimalInput as fmt } from "@/lib/format";
+import { formatDateInput, formatDateInputLocal, formatDecimalInput as fmt } from "@/lib/format";
+import Link from "next/link";
 import { EXPENSE_TYPE_LABEL, RECURRENCE_LABEL } from "./_meta";
+
+/** Formas de pagamento (gravadas em `origin`). */
+export const FORMAS: [string, string][] = [
+  ["pix", "Pix"],
+  ["boleto", "Boleto"],
+  ["debito", "Débito"],
+  ["cartao", "Cartão"],
+  ["dinheiro", "Dinheiro"],
+];
 
 type CardOpt = { id: string; name: string };
 type CategoryOpt = { id: string; name: string };
@@ -42,6 +52,7 @@ export function ExpenseDialog({
   const [pending, start] = useTransition();
   const [expenseType, setExpenseType] = useState<string>(initial?.expenseType ?? "OTHER");
   const [recurrence, setRecurrence] = useState<string>(initial?.recurrence ?? "NONE");
+  const [status, setStatus] = useState<string>(initial?.status ?? "pendente");
   const isEditRecurring = Boolean(initial?.recurrenceGroupId);
 
   const invoiceRef =
@@ -119,9 +130,10 @@ export function ExpenseDialog({
               ))}
             </Select>
           </div>
-          {categories.length > 0 && (
-            <div>
-              <Label>Categoria</Label>
+          {/* Categoria SEMPRE visível (antes sumia sem categorias cadastradas). */}
+          <div>
+            <Label>Categoria</Label>
+            {categories.length > 0 ? (
               <Select name="categoryId" defaultValue={initial?.categoryId ?? ""}>
                 <option value="">Sem categoria</option>
                 {categories.map((c) => (
@@ -130,11 +142,39 @@ export function ExpenseDialog({
                   </option>
                 ))}
               </Select>
-            </div>
-          )}
+            ) : (
+              <p className="text-sm text-muted-foreground mt-2">
+                Nenhuma categoria cadastrada.{" "}
+                <Link href="/configuracoes" className="underline underline-offset-2">
+                  Cadastrar categorias
+                </Link>
+              </p>
+            )}
+          </div>
+          <div>
+            <Label>Fornecedor</Label>
+            <Input
+              name="supplier"
+              defaultValue={initial?.supplier ?? ""}
+              placeholder="ex.: Meta, imobiliária, contador"
+              maxLength={200}
+            />
+          </div>
+          <div>
+            <Label>Forma de pagamento</Label>
+            {/* Sem escolha na criação = padrão pelo tipo; na edição, vazio mantém a atual. */}
+            <Select name="origin" defaultValue={initial?.origin ?? ""}>
+              <option value="">{initial?.id ? "Manter a atual" : "Não informada"}</option>
+              {FORMAS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </div>
           <div>
             <Label>Status</Label>
-            <Select name="status" defaultValue={initial?.status ?? "pendente"}>
+            <Select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="pendente">Pendente</option>
               <option value="pago">Paga</option>
               <option value="cancelado">Cancelada</option>
@@ -143,6 +183,18 @@ export function ExpenseDialog({
               &quot;Vencida&quot; é automática ao passar do vencimento.
             </p>
           </div>
+          {status === "pago" && (
+            <div>
+              <Label>Data do pagamento</Label>
+              <Input
+                type="date"
+                name="paidAt"
+                defaultValue={
+                  initial?.paidAt ? formatDateInput(initial.paidAt) : formatDateInputLocal(new Date())
+                }
+              />
+            </div>
+          )}
 
           <div>
             <Label>Recorrência</Label>

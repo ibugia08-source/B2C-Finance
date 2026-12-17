@@ -14,7 +14,8 @@
  * Aqui a separação é explícita: ESTRUTURA fica, MOVIMENTO vai.
  *
  * Uso (03 §4.6 — ambiente explícito + ALLOW_DESTRUCTIVE):
- *   APP_ENV=local ALLOW_DESTRUCTIVE=true npx tsx scripts/inicio-limpo.ts
+ *   B2C_DISPOSABLE_DATABASES=127.0.0.1:55432/<banco> APP_ENV=local ALLOW_DESTRUCTIVE=true npx tsx scripts/inicio-limpo.ts
+ *   (só banco local DESCARTÁVEL autorizado; nunca o de desenvolvimento nem homologação)
  *   ... e só apaga de verdade com --confirmar.
  */
 import { loadEnv } from "./env";
@@ -27,9 +28,17 @@ loadEnv();
 import { ESTRUTURA } from "@/lib/services/limpar-sistema";
 
 async function main() {
+  // Plano de reestruturação 4.6: a MESMA recusa em produção do botão de
+  // Configurações, antes de qualquer outra trava (APP_ENV=production,
+  // VERCEL_ENV=production ou URL de banco remota). Não há opção que libere.
+  const { ehProducao, MSG_PRODUCAO } = await import("@/lib/limpar-sistema-guarda");
+  if (ehProducao()) {
+    console.error(`\n✖ scripts/inicio-limpo.ts: ${MSG_PRODUCAO}\n`);
+    process.exit(1);
+  }
   assertDestructiveAllowed({
     script: "scripts/inicio-limpo.ts",
-    allowEnvs: ["local", "staging"],
+    kind: "apaga",
   });
   const confirmar = process.argv.includes("--confirmar");
 

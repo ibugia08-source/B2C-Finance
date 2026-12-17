@@ -36,8 +36,8 @@ export function SetupChecklist({ estado }: { estado: EstadoSetup }) {
   return (
     <Card className="mb-4 border-brand/25 bg-brand-subtle/40">
       <CardContent className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h2 className="text-emphasis font-semibold">Deixe o sistema pronto para usar</h2>
             <p className="mt-0.5 text-dense text-muted-foreground">
               {estado.feitos} de {estado.total} prontos
@@ -54,6 +54,7 @@ export function SetupChecklist({ estado }: { estado: EstadoSetup }) {
           <Button
             variant="ghost"
             size="sm"
+            className="shrink-0"
             disabled={pending}
             onClick={async () => {
               const ok = await confirmAction({
@@ -111,7 +112,10 @@ export function SetupChecklist({ estado }: { estado: EstadoSetup }) {
                   {p.feito ? <Check className="h-4 w-4" /> : <Icone className="h-3.5 w-3.5" />}
                 </span>
 
-                <div className="min-w-0 flex-1">
+                {/* Celular (375px): o texto ocupa a linha ao lado do ícone e os
+                    botões descem para a linha de baixo. Antes, com flex-1 e
+                    base 0, o texto era espremido numa coluna estreita. */}
+                <div className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] sm:basis-0">
                   <p className="text-body font-medium">
                     <span className="text-muted-foreground">{p.numero}. </span>
                     {p.titulo}
@@ -135,7 +139,7 @@ export function SetupChecklist({ estado }: { estado: EstadoSetup }) {
                 </div>
 
                 {p.feito ? null : (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex w-full shrink-0 items-center justify-end gap-1 pl-10 sm:w-auto sm:pl-0">
                     {p.adiado ? (
                       <Button
                         variant="ghost"

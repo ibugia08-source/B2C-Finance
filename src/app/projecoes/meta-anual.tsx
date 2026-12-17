@@ -45,7 +45,7 @@ export function MetaAnual({
               <Target className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
                 Meta anual {year}
               </p>
               {editing ? (
@@ -107,14 +107,14 @@ export function MetaAnual({
           </div>
 
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
               Acumulado no ano
             </p>
             <p className="stat-number text-xl font-bold text-success">{formatBRL0(achieved)}</p>
           </div>
 
           <div className="min-w-[180px] flex-1">
-            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
               % da meta atingida
             </p>
             {pctMeta != null ? (
@@ -135,7 +135,7 @@ export function MetaAnual({
           </div>
 
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
               Média mensal necessária
             </p>
             <p className="stat-number text-xl font-bold">

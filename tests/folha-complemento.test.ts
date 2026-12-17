@@ -112,7 +112,10 @@ describe("folha — lançamentos após o pagamento", () => {
 
       const complemento = await prisma.transaction.findUnique({ where: { id: r.transactionId } });
       expect(Number(complemento?.amount)).toBe(750);
-      expect(complemento?.description).toContain("Complemento da folha 03/");
+      // Descrição nova (reestruturação 2026-12): "Folha MM/AAAA — itens pagos em DD/MM",
+      // vinculada à folha. Despesas antigas "Complemento da folha …" ficam como estão.
+      expect(complemento?.description).toMatch(/^Folha 03\/2032 — itens pagos em \d{2}\/\d{2}$/);
+      expect(complemento?.payrollId).toBe(runId);
 
       // A despesa ORIGINAL da folha continua com o valor pago na época.
       const original = await prisma.transaction.findFirst({

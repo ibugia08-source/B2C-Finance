@@ -30,9 +30,9 @@ const config: Config = {
     },
     extend: {
       fontFamily: {
-        // 02 §7.2: Inter na interface, JetBrains Mono tabular em TODO número
-        // financeiro. Só duas famílias — `display` é alias de compatibilidade
-        // com o legado e aponta para a mesma Inter.
+        // Refino dez/2026: Geist Sans na interface E nos valores em R$ (com
+        // tabular-nums); Geist Mono só para códigos/IDs. `display` é alias de
+        // compatibilidade com o legado e aponta para a mesma sans.
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         display: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
@@ -138,14 +138,19 @@ const config: Config = {
       },
       fontSize: {
         // Escala de 02 §7.2 — nomes semânticos primeiro.
+        // Refino dez/2026: `label` (rótulo de card/campo) e `kpi` (número
+        // grande) entram; `value`/`value-lg` ficam um passo mais contidos.
+        micro: ["11px", { lineHeight: "16px" }],
         caption: ["12px", { lineHeight: "16px" }],
+        label: ["13px", { lineHeight: "18px" }],
         dense: ["13px", { lineHeight: "18px" }],
         body: ["14px", { lineHeight: "20px" }],
         emphasis: ["16px", { lineHeight: "24px" }],
-        section: ["20px", { lineHeight: "28px", letterSpacing: "-0.02em" }],
+        section: ["18px", { lineHeight: "26px", letterSpacing: "-0.015em" }],
         page: ["24px", { lineHeight: "32px", letterSpacing: "-0.02em" }],
-        value: ["32px", { lineHeight: "38px", letterSpacing: "-0.02em" }],
-        "value-lg": ["44px", { lineHeight: "48px", letterSpacing: "-0.02em" }],
+        kpi: ["26px", { lineHeight: "32px", letterSpacing: "-0.025em" }],
+        value: ["30px", { lineHeight: "36px", letterSpacing: "-0.025em" }],
+        "value-lg": ["40px", { lineHeight: "44px", letterSpacing: "-0.03em" }],
         // Numéricos do legado (mantidos: centenas de usos).
         xs: ["12px", "16px"],
         sm: ["14px", "20px"],
@@ -160,6 +165,7 @@ const config: Config = {
         content: "1440px", // teto de conteúdo (02 §7.2)
         doc: "880px",      // leitura de documento
       },
+      spacing: { sidebar: "248px" },
       minHeight: { touch: "44px", "touch-sm": "40px" },
       minWidth: { touch: "44px", "touch-sm": "40px" },
       transitionDuration: {

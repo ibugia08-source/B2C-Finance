@@ -14,6 +14,7 @@ import { formatBRL, parseBRL, parseDateBR, toNumber as n, clean, formatDateBR } 
 import type { ActionResult } from "./clients";
 import { hojeCivil, hojeCivilParaGravar, mesCivilAtual } from "@/lib/civil-date";
 import { MONEY_EPSILON } from "@/lib/billing-status";
+import { auditEvent, auditUpdate, auditCtxDeUsuario, paraTrilha } from "@/lib/audit";
 
 
 function revalidateBilling(clientId?: string) {
@@ -31,14 +32,15 @@ const BillingSchema = z.object({
   competenceMonth: z.number().int().min(1).max(12),
   competenceYear: z.number().int().min(2000).max(2100),
   amount: z.number().positive("Valor deve ser maior que zero."),
-  dueDate: z.date({ invalid_type_error: "Informe o vencimento." }),
+  dueDate: z.date({ error: "Informe o vencimento." }),
   revenueType: z.nativeEnum(RevenueType),
   collector: z.string().trim().nullable(),
   notes: z.string().trim().nullable(),
 });
 
 export async function saveBilling(formData: FormData): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.editar"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const comp = clean(formData.get("competence")) ?? ""; // "YYYY-MM"
     const [cy, cm] = comp.split("-").map(Number);
@@ -72,6 +74,7 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
     if (data.revenueType === "MRR") {
       const dup = await prisma.billing.findFirst({
         where: {
+          isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
           clientId: data.clientId,
           competenceMonth: data.competenceMonth,
           competenceYear: data.competenceYear,
@@ -95,6 +98,10 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
       if (existing.status === "PAID") {
         return { ok: false, error: "Cobrança quitada não pode ser editada." };
       }
+      // Etapa 9A: parcela de contrato assinado não muda condição por edição.
+      const { obligationEditProblem } = await import("@/lib/contract-finance/billing-guard");
+      const travada = await obligationEditProblem(billingId, data as Record<string, unknown>);
+      if (travada) return { ok: false, error: travada };
       // Valor abaixo do já recebido deixaria a cobrança presa (saldo
       // negativo, nunca quita nem reabre). Igual ao recebido = quitada.
       const pago = n(existing.paidTotal);
@@ -105,7 +112,7 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
         };
       const quitada = pago > MONEY_EPSILON && data.amount <= pago + MONEY_EPSILON;
       // Reavalia vencida/pendente ao trocar o vencimento (mantém PARTIAL).
-      const status = quitada
+      const status: BillingStatus = quitada
         ? "PAID"
         : existing.status === "PARTIAL" || pago > MONEY_EPSILON
           ? "PARTIAL"
@@ -121,19 +128,23 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
         });
         paidAt = ultimo?.paidAt ?? hojeCivilParaGravar();
       }
-      await prisma.billing.update({
-        where: { id: billingId },
-        data: {
-          ...data,
-          status,
-          ...(quitada ? { paidAt, collectionStatus: "PAID" as const } : {}),
-        },
-      });
+      const novo = {
+        ...data,
+        status,
+        ...(quitada ? { paidAt, collectionStatus: "PAID" as const } : {}),
+      };
+      await prisma.billing.update({ where: { id: billingId }, data: novo });
+      // F3: edição manual da cobrança na trilha (só o que mudou).
+      await auditUpdate(prisma as any, "Billing", billingId,
+        paraTrilha(existing as any, Object.keys(novo)), novo,
+        auditCtxDeUsuario(viewer, "Cobrança editada"));
     } else {
       const created = await prisma.billing.create({
         data: { ...data, status: data.dueDate < today ? "OVERDUE" : "PENDING" },
       });
       billingId = created.id;
+      await auditEvent(prisma as any, "Billing", billingId, "CREATE",
+        auditCtxDeUsuario(viewer, "Cobrança criada manualmente"));
       await prisma.collectionHistory.create({
         data: { billingId, clientId: data.clientId, status: "NOT_CONTACTED", message: "Cobrança criada manualmente." },
       });
@@ -296,7 +307,7 @@ const IncludeClientSchema = z.object({
   competenceMonth: z.number().int().min(1).max(12),
   competenceYear: z.number().int().min(2000).max(2100),
   amount: z.number().positive("Valor deve ser maior que zero."),
-  dueDate: z.date({ invalid_type_error: "Informe o vencimento." }),
+  dueDate: z.date({ error: "Informe o vencimento." }),
   description: z.string().trim().min(1),
   paid: z.boolean(),
   paidAt: z.date().nullable(),
@@ -367,6 +378,7 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
     // Já incluído neste mês? (cobrança viva com o mesmo tipo de receita)
     const existing = await prisma.billing.findFirst({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         clientId: client.id,
         competenceMonth: parsed.competenceMonth,
         competenceYear: parsed.competenceYear,
@@ -388,11 +400,13 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
     // Removido do mês? Restaura o marcador CANCELED em vez de duplicar.
     const canceledMarker = await prisma.billing.findFirst({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         clientId: client.id,
         competenceMonth: parsed.competenceMonth,
         competenceYear: parsed.competenceYear,
         revenueType,
         status: "CANCELED",
+        contractObligationKey: null,
       },
       select: { id: true, paidTotal: true },
     });
@@ -422,6 +436,9 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
         },
       });
       billingId = canceledMarker.id;
+      await auditUpdate(prisma as any, "Billing", billingId,
+        { status: "CANCELED" }, { status: restoredStatus, amount: parsed.amount },
+        auditCtxDeUsuario(viewer, `Recolocado no mês ${compLabel}`));
     } else {
       const created = await prisma.billing.create({
         data: {
@@ -437,6 +454,8 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
         },
       });
       billingId = created.id;
+      await auditEvent(prisma as any, "Billing", billingId, "CREATE",
+        auditCtxDeUsuario(viewer, `Incluído no mês ${compLabel}`));
     }
     await prisma.collectionHistory.create({
       data: {
@@ -598,11 +617,12 @@ export async function cancelBilling(
         error: `Esta cobrança já tem ${formatBRL(n(b.paidTotal))} recebidos — estorne o pagamento antes de removê-la do mês.`,
       };
     const cleanReason = (reason ?? "").trim() || null;
+    const agora = new Date();
     await prisma.billing.update({
       where: { id },
       data: {
         status: "CANCELED",
-        canceledAt: new Date(),
+        canceledAt: agora,
         canceledBy: viewer.email,
         cancelReason: cleanReason,
       },
@@ -615,6 +635,16 @@ export async function cancelBilling(
         message: `Removida do ciclo de ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} por ${viewer.email}.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
       },
     });
+    // AuditLog (plano 4.7): a remoção pela tela entra na trilha oficial.
+    const { auditUpdate } = await import("@/lib/audit");
+    await auditUpdate(prisma as any, "Billing", id,
+      { status: b.status, canceledAt: b.canceledAt, canceledBy: b.canceledBy, cancelReason: b.cancelReason },
+      { status: "CANCELED", canceledAt: agora, canceledBy: viewer.email, cancelReason: cleanReason },
+      {
+        origin: "UI",
+        reason: `Removida do mês ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} pela tela.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
+        actorId: viewer.id, actorEmail: viewer.email,
+      });
     revalidateBilling(b.clientId);
     return { ok: true };
   } catch (e: any) {
@@ -694,6 +724,22 @@ export async function cancelBillingsBulk(
         })),
       }),
     ]);
+    // AuditLog (plano 4.7): uma linha por cobrança, amarradas pelo correlationId.
+    {
+      const { auditUpdate } = await import("@/lib/audit");
+      const { randomUUID } = await import("crypto");
+      const correlationId = randomUUID();
+      for (const b of removable) {
+        await auditUpdate(prisma as any, "Billing", b.id,
+          { status: b.status, canceledAt: null, canceledBy: null, cancelReason: null },
+          { status: "CANCELED", canceledAt: now, canceledBy: viewer.email, cancelReason: cleanReason },
+          {
+            origin: "UI",
+            reason: `Removida (em massa) do mês ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} pela tela.${cleanReason ? ` Motivo: ${cleanReason}` : ""}`,
+            actorId: viewer.id, actorEmail: viewer.email, correlationId,
+          });
+      }
+    }
 
     const affectedClients = Array.from(new Set(removable.map((b) => b.clientId)));
     for (const clientId of affectedClients) revalidateBilling(clientId);
@@ -752,6 +798,16 @@ export async function restoreBilling(id: string): Promise<ActionResult> {
         message: `Recolocada no ciclo de ${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear} por ${viewer.email}.`,
       },
     });
+    // AuditLog (plano 4.7): a restauração guarda de onde veio (quem removeu e por quê).
+    const { auditUpdate } = await import("@/lib/audit");
+    await auditUpdate(prisma as any, "Billing", id,
+      { status: b.status, canceledAt: b.canceledAt, canceledBy: b.canceledBy, cancelReason: b.cancelReason },
+      { status, canceledAt: null, canceledBy: null, cancelReason: null },
+      {
+        origin: "UI",
+        reason: `Restaurada de "Removidos do mês" (${String(b.competenceMonth).padStart(2, "0")}/${b.competenceYear}) pela tela.`,
+        actorId: viewer.id, actorEmail: viewer.email,
+      });
     revalidateBilling(b.clientId);
     return { ok: true };
   } catch (e: any) {
@@ -787,7 +843,8 @@ export async function rescheduleBilling(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  if (!(await tryPermission("recebimentos.alterar_vencimento"))) return NO_PERMISSION;
+  const viewer = await tryPermission("recebimentos.alterar_vencimento");
+  if (!viewer) return NO_PERMISSION;
   try {
     const newDue = parseDateBR(String(formData.get("dueDate") ?? ""));
     if (!newDue) return { ok: false, error: "Informe a nova data de vencimento." };
@@ -797,14 +854,29 @@ export async function rescheduleBilling(
       return { ok: false, error: "Cobrança encerrada não pode ser reagendada." };
 
     const today = hojeCivil();
-    await prisma.billing.update({
-      where: { id },
-      data: {
-        dueDate: newDue,
-        status:
-          n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING",
-      },
-    });
+    const novoStatus = (n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING") as BillingStatus;
+    if (b.contractObligationKey) {
+      // Etapa 9A: AJUSTE OPERACIONAL de parcela de contrato assinado — motivo, auditoria,
+      // cronograma assinado intacto. Paga/parcial não é prorrogada aqui.
+      const motivo = String(formData.get("reason") ?? "").trim();
+      if (motivo.length < 10) return { ok: false, error: "Parcela de contrato assinado: informe o motivo da prorrogação (mínimo 10 caracteres). O cronograma assinado não muda." };
+      if (n(b.paidTotal) > 0) return { ok: false, error: "Parcela de contrato assinado com pagamento: prorrogação só por renegociação." };
+      const { assertPeriodAllows } = await import("@/lib/services/closing-period");
+      const g = await assertPeriodAllows("BILLING_ADJUSTED", `${b.competenceYear}-${String(b.competenceMonth).padStart(2, "0")}`).catch(() => ({ ok: true as const }));
+      if (!g.ok) return { ok: false, error: g.error };
+      const { allowObligationChange } = await import("@/lib/contract-finance/billing-guard");
+      await prisma.$transaction(async (tx) => {
+        await allowObligationChange(tx as any);
+        await tx.billing.update({ where: { id }, data: { dueDate: newDue, status: novoStatus } });
+        await auditUpdate(tx as any, "Billing", id, { dueDate: b.dueDate }, { dueDate: newDue }, { origin: "UI", actorId: viewer.id, actorEmail: viewer.email, reason: `OBLIGATION_DUE_POSTPONED: ${motivo.slice(0, 200)}` });
+      });
+    } else {
+      // Reestruturação (fase 4): toda mutação auditada.
+      const novo = { dueDate: newDue, status: novoStatus };
+      await prisma.billing.update({ where: { id }, data: novo });
+      await auditUpdate(prisma as any, "Billing", id, { dueDate: b.dueDate, status: b.status }, novo,
+        auditCtxDeUsuario(viewer, "Vencimento reagendado"));
+    }
     await prisma.collectionHistory.create({
       data: {
         billingId: id,

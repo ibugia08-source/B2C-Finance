@@ -49,14 +49,57 @@ export type ResultadoLimpeza =
     }
   | { ok: false; error: string; estruturaPerdida?: string[] };
 
+/**
+ * Contagem por tabela (SÓ LEITURA) — a prévia que a tela mostra antes da
+ * confirmação: o que sai (movimento) e o que fica (estrutura).
+ */
+export async function contagemParaLimpeza(): Promise<{
+  apagar: { tabela: string; registros: number }[];
+  manter: { tabela: string; registros: number }[];
+}> {
+  return runWithoutScope(async () => {
+    const tables: { tablename: string }[] = await prisma.$queryRawUnsafe(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
+    );
+    const apagar: { tabela: string; registros: number }[] = [];
+    const manter: { tabela: string; registros: number }[] = [];
+    for (const { tablename: t } of tables) {
+      const r: any = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS n FROM "${t}"`);
+      const linha = { tabela: t, registros: Number(r[0]?.n ?? 0) };
+      (ESTRUTURA.has(t) ? manter : apagar).push(linha);
+    }
+    return { apagar, manter };
+  });
+}
+
 export async function limparSistema(opts: {
   actorEmail: string | null;
+  /** Data do backup confirmada pelo administrador ("AAAA-MM-DD"). */
+  backupConfirmadoEm?: string | null;
 }): Promise<ResultadoLimpeza> {
+  // Trava de ambiente TAMBÉM no serviço (defesa em profundidade, plano 4.6):
+  // em produção não apaga nada, venha o pedido de onde vier.
+  const { ehProducao, MSG_PRODUCAO } = await import("@/lib/limpar-sistema-guarda");
+  if (ehProducao()) return { ok: false, error: MSG_PRODUCAO };
   return runWithoutScope(async () => {
     const tables: { tablename: string }[] = await prisma.$queryRawUnsafe(
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
     );
     const nomes = tables.map((t) => t.tablename);
+    // Etapa 9A: em PRODUÇÃO, assinatura com evidência e conciliação confirmada são
+    // prova jurídica/financeira — a limpeza geral não as apaga (decisão própria, fora do app).
+    const { effectiveEnv } = await import("@/lib/env/environment");
+    if (effectiveEnv() === "production") {
+      const existe = async (t: string, cond: string) =>
+        nomes.includes(t) ? Number(((await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS n FROM "${t}" WHERE ${cond}`)) as any)[0]?.n ?? 0) : 0;
+      const provas =
+        (await existe("ContractSignatureEnvelope", `"state" = 'COMPLETED'`)) +
+        (await existe("ContractDocumentVersion", `"status" = 'SIGNED'`)) +
+        (await existe("ContractFinancialReconciliation", `"state" = 'CONFIRMED'`));
+      if (provas > 0) {
+        return { ok: false, error: `Limpeza recusada em produção: há ${provas} registro(s) de contrato assinado ou conciliação confirmada. Esses registros não são apagados pelo sistema.` };
+      }
+    }
     const apagar = nomes.filter((t) => !ESTRUTURA.has(t));
     const manter = nomes.filter((t) => ESTRUTURA.has(t));
 
@@ -96,7 +139,11 @@ export async function limparSistema(opts: {
     const { auditEvent } = await import("@/lib/audit");
     await auditEvent(prisma, "Sistema", "workspace", "DELETE", {
       origin: "UI",
-      reason: "Limpeza total pelo botão de Configurações — dados de operação zerados.",
+      reason:
+        "Limpeza total pelo botão de Configurações — dados de operação zerados." +
+        (opts.backupConfirmadoEm
+          ? ` Backup confirmado pelo administrador: feito em ${opts.backupConfirmadoEm}.`
+          : ""),
       actorEmail: opts.actorEmail,
     });
 

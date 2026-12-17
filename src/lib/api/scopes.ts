@@ -102,6 +102,23 @@ export const API_SCOPE_GROUPS: ApiScopeGroup[] = [
       },
     ],
   },
+  {
+    // Etapa 2 do módulo de contratos. Uma credencial por workflow n8n:
+    // Agenda (tick) · IA (claim_ai, ai_context, ai_result) · Operações
+    // (claim_operation, execute_operation). Nenhum destes aprova ou envia
+    // contrato; não são delegáveis a pessoas (X-B2C-Identity os remove).
+    key: "contract_automation",
+    label: "Automação de contratos (n8n)",
+    scopes: [
+      { id: "contract_automation.tick", label: "Agendar etapas e recuperar tarefas vencidas", write: true },
+      { id: "contract_automation.claim_ai", label: "Reservar tarefa de IA", write: true },
+      { id: "contract_automation.ai_context", label: "Obter o pacote de contexto autorizado da tarefa de IA" },
+      { id: "contract_automation.ai_result", label: "Devolver o resultado da tarefa de IA (validado pelo Finance)", write: true },
+      { id: "contract_automation.claim_operation", label: "Reservar operação de integração", write: true },
+      { id: "contract_automation.execute_operation", label: "Executar o passo reservado (o Finance decide o que roda)", write: true },
+      { id: "contract_automation.alert", label: "Registrar alerta interno de falha do workflow (só códigos, sem dados pessoais)", write: true },
+    ],
+  },
 ];
 
 export const API_SCOPES: string[] = API_SCOPE_GROUPS.flatMap((g) => g.scopes.map((s) => s.id));
@@ -123,6 +140,10 @@ export const FORBIDDEN_SCOPES = new Set<string>([
   "payments.delete",
   "expenses.delete",
   "chart_of_accounts.manage",
+  // Contratos: aprovação e envio são SEMPRE humanos (docs/contracts §14).
+  "contracts.approve",
+  "contracts.send",
+  "contract_automation.approve",
 ]);
 
 export function isApiScope(s: string): boolean {

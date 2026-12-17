@@ -9,10 +9,11 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className, type,
       type={type}
       className={cn(
         // text-base (16px) no mobile evita zoom automático iOS; sm:text-sm para desktop.
-        // h-11 (44px) para touch target mínimo; rounded-lg para design moderno.
+        // Refino dez/2026: 36px (alvo mínimo de 40px no celular), raio de controle
+        // (8px), foco = borda de marca + halo suave (visível nos dois temas).
         // py-1 (não py-3): padding vertical fixo cortava o texto em inputs
         // menores (h-8/h-9 dos filtros) — a altura centraliza o conteúdo.
-        "flex h-11 w-full rounded-lg border border-input bg-background px-3 py-1 text-base sm:text-sm ring-offset-background transition-colors duration-150 hover:border-muted-foreground/40 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive",
+        "flex h-9 w-full rounded-input px-3 py-1 text-base max-md:min-h-touch-sm md:text-body border border-input bg-surface text-foreground shadow-[0_1px_2px_hsl(215_40%_20%/0.04)] ring-offset-background transition-[border-color,box-shadow] duration-fast hover:border-muted-foreground/60 focus-visible:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/25 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground",
         className
       )}
       ref={ref}
