@@ -47,3 +47,15 @@ describe("política pública acessível sem liberar o módulo", () => {
     expect(res.status).toBe(307); expect(res.headers.get("location")).toContain("/login");
   });
 });
+
+describe("preview de demonstração (banco fictício)", () => {
+  const base = { B2C_PERMITIR_BUILD_REESTRUTURACAO: "sim", B2C_DEMO_CARGA: "sim", B2C_BANCO_FICTICIO: "sim", VERCEL_ENV: "preview", APP_ENV: "staging", VERCEL_GIT_COMMIT_REF: "reestruturacao-com-contratos", VERCEL_PROJECT_ID: "prj_previewdemo", POSTGRES_PRISMA_URL: "postgres://u:p@ep-x.sa-east-1.aws.neon.tech/db" };
+  it("libera só o preview fictício", () => { expect(deploymentBuildScript(base)).toBe("scripts/vercel-build.mjs"); });
+  it("recusa Supabase, main, produção e projetos oficiais", () => {
+    expect(() => deploymentBuildScript({ ...base, POSTGRES_PRISMA_URL: "postgres://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres" })).toThrow();
+    expect(() => deploymentBuildScript({ ...base, VERCEL_GIT_COMMIT_REF: "main" })).toThrow();
+    expect(() => deploymentBuildScript({ ...base, VERCEL_ENV: "production" })).toThrow();
+    expect(() => deploymentBuildScript({ ...base, B2C_PERMITIR_BUILD_REESTRUTURACAO: undefined })).toThrow();
+    expect(() => deploymentBuildScript({ ...base, VERCEL_PROJECT_ID: DEPLOY_PROJECTS.production })).toThrow();
+  });
+});
