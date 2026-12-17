@@ -6,7 +6,9 @@ import { Select } from "@/components/ui/select";
 import { updateTemplateVariables } from "@/lib/actions/contract-templates";
 import type { TemplateVariable } from "@/lib/docx/template";
 import { CLIENT_FIELD_OPTIONS } from "../_meta";
+import { effectiveField } from "@/lib/contracts/fields";
 import { Check } from "lucide-react";
+import { aceitaGravacaoNova } from "./variaveis-do-editor";
 
 /**
  * Editor do mapeamento das variáveis do modelo: rótulo do formulário,
@@ -16,13 +18,27 @@ import { Check } from "lucide-react";
 export function VariablesEditor({
   templateId,
   variables,
+  draftUpdatedAt,
 }: {
   templateId: string;
   variables: TemplateVariable[];
+  /** `updatedAt` do rascunho que a tela recebeu ("" = sem rascunho); o servidor recusa se ele mudou. */
+  draftUpdatedAt: string;
 }) {
-  const [rows, setRows] = useState(variables);
+  // Mostra o campo EFETIVO: corrige na tela os mapeamentos automáticos
+  // antigos ({{CPF}} → CPF do representante; data de assinatura ≠ início).
+  const linhas = (vs: TemplateVariable[]) => vs.map((v) => ({ ...v, clientField: effectiveField(v) }));
+  const [rows, setRows] = useState(() => linhas(variables));
+  // Gravação de onde vêm as linhas; salvar envia sempre o token DELA. Gravação mais nova (ex.: "Salvar
+  // rascunho" em Versões do modelo) troca linhas e token juntos, só sem edição pendente.
+  const [base, setBase] = useState(() => ({ updatedAt: draftUpdatedAt, conteudo: linhas(variables) }));
+  if (aceitaGravacaoNova(base, rows, draftUpdatedAt)) {
+    setBase({ updatedAt: draftUpdatedAt, conteudo: linhas(variables) });
+    setRows(linhas(variables));
+  }
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function patch(i: number, changes: Partial<TemplateVariable>) {
@@ -34,11 +50,16 @@ export function VariablesEditor({
     const fd = new FormData();
     fd.set("id", templateId);
     fd.set("variables", JSON.stringify(rows));
+    fd.set("expectedDraftUpdatedAt", base.updatedAt);
+    const enviadas = rows;
     start(async () => {
       setError(null);
       const res = await updateTemplateVariables(fd);
-      if (res.ok) setSaved(true);
-      else setError(res.error);
+      if (res.ok) {
+        if (res.updatedAt) setBase({ updatedAt: res.updatedAt, conteudo: enviadas });
+        setSaved(true);
+        setAviso(res.warning ?? null);
+      } else setError(res.error);
     });
   }
 
@@ -101,6 +122,7 @@ export function VariablesEditor({
             <Check className="h-4 w-4" /> salvo
           </span>
         )}
+        {aviso && <span className="text-xs text-muted-foreground">{aviso}</span>}
       </div>
     </div>
   );

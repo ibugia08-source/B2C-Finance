@@ -69,6 +69,29 @@ function migrationsPosteriores(): string[] {
     .sort();
 }
 
+/**
+ * EXCEÇÃO DISCUTIDA (merge com a produção, 17/12/2026): estas migrations do
+ * módulo de contratos JÁ ESTÃO APLICADAS em produção e não podem ser
+ * alteradas. Cada uma faz `DROP CONSTRAINT "X_check"` seguido, na mesma
+ * migration, de `ADD CONSTRAINT "X_check" CHECK (...)` com a lista AMPLIADA —
+ * troca de CHECK, sem perda de dado. Só esse padrão exato é ignorado, e só
+ * nelas; qualquer outro DROP (inclusive nelas) continua reprovando.
+ */
+const RECRIA_CHECK_JA_EM_PRODUCAO = new Set([
+  "20261017090000_contract_chat_approval",
+  "20261018090000_contract_clicksign_send",
+  "20261019090000_contract_clicksign_complements",
+  "20261029043000_contract_clicksign_production_provider",
+]);
+
+function semTrocaDeCheck(sqlBruta: string): string {
+  const sql = semComentarios(sqlBruta).replace(/\s+/g, " ");
+  return sql.replace(
+    /ALTER TABLE ("\w+") DROP CONSTRAINT ("\w+_check");\s*ALTER TABLE \1 ADD CONSTRAINT \2 CHECK\b/gi,
+    "ALTER TABLE $1 ADD CONSTRAINT $2 CHECK"
+  );
+}
+
 describe("guarda de migrations aditivas", () => {
   it("detecta operações destrutivas em SQL sintética", () => {
     expect(violacoesDestrutivas('DROP TABLE "X";')).toContain("DROP");
@@ -103,12 +126,21 @@ describe("guarda de migrations aditivas", () => {
     expect(violacoesDestrutivas(ok)).toEqual([]);
   });
 
+  it("exceção de troca de CHECK: só o par DROP+ADD do MESMO constraint é ignorado", () => {
+    expect(violacoesDestrutivas(semTrocaDeCheck('ALTER TABLE "X" DROP CONSTRAINT "X_a_check"; ALTER TABLE "X" ADD CONSTRAINT "X_a_check" CHECK ("a" IN (1,2));'))).toEqual([]);
+    expect(violacoesDestrutivas(semTrocaDeCheck('ALTER TABLE "X" DROP CONSTRAINT "X_a_check";'))).toContain("DROP");
+    expect(violacoesDestrutivas(semTrocaDeCheck('ALTER TABLE "X" DROP CONSTRAINT "X_a_check"; ALTER TABLE "X" ADD CONSTRAINT "X_b_check" CHECK (true);'))).toContain("DROP");
+    expect(violacoesDestrutivas(semTrocaDeCheck('ALTER TABLE "X" DROP COLUMN "a";'))).toContain("DROP");
+  });
+
   it("nenhuma migration posterior a 20260929100000 é destrutiva", () => {
     const pastas = migrationsPosteriores();
     const problemas: string[] = [];
     for (const pasta of pastas) {
       const arquivo = path.join(DIR, pasta, "migration.sql");
-      const v = violacoesDestrutivas(readFileSync(arquivo, "utf8"));
+      let sql = readFileSync(arquivo, "utf8");
+      if (RECRIA_CHECK_JA_EM_PRODUCAO.has(pasta)) sql = semTrocaDeCheck(sql);
+      const v = violacoesDestrutivas(sql);
       if (v.length) problemas.push(`${pasta}: ${v.join(", ")}`);
     }
     expect(problemas).toEqual([]);

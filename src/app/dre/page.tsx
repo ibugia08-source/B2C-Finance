@@ -24,11 +24,12 @@ import { competenciaDaUrl } from "@/lib/competence";
  */
 export const dynamic = "force-dynamic";
 
-export default async function DrePage({
-  searchParams,
-}: {
-  searchParams?: { mes?: string; base?: string; agencia?: string; prolabore?: string };
-}) {
+export default async function DrePage(
+  props: {
+    searchParams?: Promise<{ mes?: string; base?: string; agencia?: string; prolabore?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("contabil.visualizar");
   const bloqueio = await guardaDeModulo("dre");
   if (bloqueio) return bloqueio;

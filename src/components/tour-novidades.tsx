@@ -10,6 +10,8 @@ import {
   ehUltimoPasso,
   reduzirTour,
   rotuloPasso,
+  type AcaoTour,
+  type EstadoTour,
 } from "@/lib/tour-novidades";
 
 /** Abre o tour de qualquer lugar (menu do usuário, gaveta "Mais"). */
@@ -43,7 +45,11 @@ const MARGEM = 6;
  * sem âncora visível, centralizado.
  */
 export function TourNovidades({ userId }: { userId?: string | null }) {
-  const [estado, despachar] = React.useReducer(reduzirTour, { aberto: false, passo: 0 });
+  const [estado, despachar] = React.useReducer(
+    // React 19: o reducer não pode ter parâmetro extra opcional (total).
+    (e: EstadoTour, a: AcaoTour) => reduzirTour(e, a),
+    { aberto: false, passo: 0 },
+  );
   const [caixa, setCaixa] = React.useState<Caixa | null>(null);
   const [larguraTela, setLarguraTela] = React.useState(1280);
   const cartaoRef = React.useRef<HTMLDivElement>(null);

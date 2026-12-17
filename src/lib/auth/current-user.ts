@@ -38,7 +38,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
  * permissions vem junto, sem query extra).
  */
 const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const payload = verifySessionToken(token);
   if (!payload) return null;
 

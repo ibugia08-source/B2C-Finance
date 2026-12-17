@@ -14,13 +14,16 @@
     "lint:tokens": "node scripts/check-design-tokens.mjs",
     "verify": "npm run lint && npm run lint:tokens && npm run audit:aa && npm run build:ci && npm test",
     "db:test:setup": "node scripts/setup-test-db.mjs",
+    "db:ensaio": "node scripts/ensaio-migracoes.mjs",
+    "homologacao:preflight": "tsx scripts/homologacao-preflight.ts",
+    "homologacao:implantar-banco": "tsx scripts/homologacao-implantar-banco.ts",
     "db:baseline": "prisma migrate resolve --applied 0_init",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:push": "prisma db push",
+    "db:push": "tsx scripts/db-descartavel.ts db push",
     "db:seed": "tsx prisma/seed-dev.ts",
     "db:bootstrap": "tsx prisma/bootstrap.ts",
     "db:seed:dev": "tsx prisma/seed-dev.ts",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate": "tsx scripts/db-descartavel.ts migrate dev",
     "prisma:generate": "prisma generate",
     "prisma:studio": "prisma studio",
     "postinstall": "prisma generate",
@@ -36,6 +39,7 @@
     "openapi:lint": "npm run openapi:export && npx --yes @redocly/cli@1 lint docs/api/openapi.json --config docs/api/redocly.yaml",
     "n8n:build": "node integrations/n8n/scripts/build-knowledge.mjs && node integrations/n8n/scripts/build-workflows.mjs && node integrations/n8n/scripts/build-telegram-workflows.mjs && node integrations/n8n/scripts/build-report-workflows.mjs",
     "n8n:check": "node integrations/n8n/scripts/check-secrets.mjs",
+    "n8n:contratos:homologacao": "node integrations/n8n/scripts/build-contracts-homologacao.mjs",
     "n8n:validate": "node integrations/n8n/scripts/validate-with-n8n.cjs"
   },
   "prisma": {
@@ -51,33 +55,39 @@
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
-    "docxtemplater": "^3.69.0",
+    "docxtemplater": "3.71.1",
     "geist": "^1.10.0",
     "lucide-react": "^0.460.0",
-    "next": "^14.2.35",
+    "next": "15.5.28",
     "pizzip": "^3.2.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "recharts": "^2.15.4",
     "tailwind-merge": "^2.5.4",
     "tailwindcss-animate": "^1.0.7",
-    "xlsx": "^0.18.5",
-    "zod": "^3.23.8"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20.17.6",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "autoprefixer": "^10.4.20",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "autoprefixer": "10.6.2",
     "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.35",
+    "eslint-config-next": "15.5.28",
     "pdfjs-dist": "^6.3.289",
     "playwright-core": "^1.63.0",
-    "postcss": "^8.4.49",
+    "postcss": "8.5.32",
     "prisma": "^5.22.0",
     "tailwindcss": "^3.4.14",
-    "tsx": "^4.19.2",
+    "tsx": "4.23.15",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.9"
+    "vite": "8.3.5",
+    "vitest": "5.0.5"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    }
   }
 }

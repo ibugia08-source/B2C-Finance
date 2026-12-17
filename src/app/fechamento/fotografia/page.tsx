@@ -36,11 +36,12 @@ const ROTULO_AREA: Record<string, string> = {
   dre_razao_resumido: "DRE e razão",
 };
 
-export default async function FotografiaPage({
-  searchParams,
-}: {
-  searchParams?: { mes?: string };
-}) {
+export default async function FotografiaPage(
+  props: {
+    searchParams?: Promise<{ mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("fechamento.fechar");
 
   const hoje = new Date();

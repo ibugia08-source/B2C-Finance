@@ -107,29 +107,22 @@ function buildMetrics(
   };
 }
 
-/** Fetch both current and previous period snapshots in parallel for better pool utilization */
+/** Cada fonte já paraleliza suas consultas; não multiplicar esse pico por seis. */
 async function dualPeriodSnapshot(
   currentStart: Date,
   currentEnd: Date,
   prevStart: Date,
   prevEnd: Date
 ): Promise<[DashboardMainMetrics, DashboardMainMetrics]> {
-  // Fetch both periods in parallel instead of sequentially
-  const [
-    [currRevenue, currReceipts, currFinance],
-    [prevRevenue, prevReceipts, prevFinance],
-  ] = await Promise.all([
-    Promise.all([
-      getPeriodRevenue(currentStart, currentEnd),
-      getReceiptsSummary(currentStart, currentEnd),
-      getFinanceSummary({ key: "custom", start: currentStart, end: currentEnd, label: "" } as Period),
-    ]),
-    Promise.all([
-      getPeriodRevenue(prevStart, prevEnd),
-      getReceiptsSummary(prevStart, prevEnd),
-      getFinanceSummary({ key: "custom", start: prevStart, end: prevEnd, label: "" } as Period),
-    ]),
-  ]);
+  // P2024 observado também com pool de cinco conexões na homologação:
+  // seis agregadores simultâneos acumulavam consultas na revalidação do cache.
+  // Aguardar cada fonte mantém o paralelismo interno e as mesmas fórmulas.
+  const currRevenue = await getPeriodRevenue(currentStart, currentEnd);
+  const currReceipts = await getReceiptsSummary(currentStart, currentEnd);
+  const currFinance = await getFinanceSummary({ key: "custom", start: currentStart, end: currentEnd, label: "" } as Period);
+  const prevRevenue = await getPeriodRevenue(prevStart, prevEnd);
+  const prevReceipts = await getReceiptsSummary(prevStart, prevEnd);
+  const prevFinance = await getFinanceSummary({ key: "custom", start: prevStart, end: prevEnd, label: "" } as Period);
 
   return [
     buildMetrics(currRevenue, currReceipts, currFinance),
@@ -193,9 +186,7 @@ export type DashboardMainResult = {
 
 async function getDashboardMainMetricsImpl(period: Period): Promise<DashboardMainResult> {
   const prevRange = previousPeriodRange(period);
-  // Busca ambos os períodos em paralelo: reduz de 2×periodSnapshot sequenciais para 1 batch
-  // dualPeriodSnapshot internamente paraleliza as 6 queries (3 por período) mantendo o pico
-  // de conexões sob controle com estrutura de Promise.all dupla
+  // Cada fonte usa várias consultas; o comparativo não sobrepõe as seis fontes.
   const [current, previous] = await dualPeriodSnapshot(
     period.start, period.end,
     prevRange.start, prevRange.end

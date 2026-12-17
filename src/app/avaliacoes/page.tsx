@@ -14,11 +14,12 @@ import { GradeAvaliacao } from "./grade";
  */
 export const dynamic = "force-dynamic";
 
-export default async function AvaliacoesPage({
-  searchParams,
-}: {
-  searchParams?: Record<string, string | undefined>;
-}) {
+export default async function AvaliacoesPage(
+  props: {
+    searchParams?: Promise<Record<string, string | undefined>>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("clientes.visualizar", "/avaliacoes");
   const mes = parseMes(searchParams?.mes) ?? mesAtual();
   const competence = toCompetence(mes.year, mes.month);

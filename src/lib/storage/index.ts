@@ -78,7 +78,20 @@ function pickDriver(): StorageDriver {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (url && key) return supabaseDriver(url, key);
+  // Homologação (9B.1): disco local na Vercel é efêmero — arquivo "salvo"
+  // sumiria em silêncio. Sem Storage configurado, a funcionalidade fica
+  // INDISPONÍVEL com motivo claro em vez de cair no disco.
+  if (["staging", "production"].includes((process.env.APP_ENV ?? "").trim()) || process.env.VERCEL === "1") {
+    return unavailableDriver("Storage privado não configurado neste ambiente (NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY).");
+  }
   return localDriver();
+}
+
+function unavailableDriver(motivo: string): StorageDriver {
+  const recusa = async (): Promise<never> => {
+    throw new Error(motivo);
+  };
+  return { name: "indisponivel", put: recusa, get: recusa, remove: recusa };
 }
 
 let driver: StorageDriver | null = null;

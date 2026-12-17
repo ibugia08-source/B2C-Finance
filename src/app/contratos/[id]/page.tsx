@@ -10,11 +10,13 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { requirePagePermission, can } from "@/lib/auth/viewer";
-import type { TemplateVariable } from "@/lib/docx/template";
 import { TemplateEditDialog, type TemplateLite } from "../template-actions";
 import { GeneratedContractActions } from "../generated-actions";
 import { VariablesEditor } from "./variables-editor";
+import { variaveisDoEditor } from "./variaveis-do-editor";
 import { FormLinkCard, type FormLinkRow } from "./form-link-card";
+import { TemplateVersions, type VersionView } from "./template-versions";
+import { ensureLegacyVersion } from "@/lib/contracts/template-versions";
 import {
   COMMERCIAL_TYPE_LABEL,
   BILLING_MODEL_LABEL,
@@ -27,7 +29,8 @@ import {
 import { ArrowLeft, Download, FileSignature, AlertTriangle } from "lucide-react";
 
 /** Detalhe do modelo: metadados, variáveis mapeadas e contratos gerados. */
-export default async function TemplateDetailPage({ params }: { params: { id: string } }) {
+export default async function TemplateDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const viewer = await requirePagePermission("contratos.visualizar");
   const canManageLinks = can(viewer, "contratos.gerar_contrato");
   const workspaceRoot = viewer.workspaceOwnerId ?? viewer.id;
@@ -37,12 +40,26 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
     include: {
       generated: {
         orderBy: { generatedAt: "desc" },
-        include: { client: { select: { id: true, name: true } } },
+        include: {
+          client: { select: { id: true, name: true } },
+          documentVersion: { select: { id: true } },
+        },
       },
     },
   });
   if (!template) notFound();
 
+  await ensureLegacyVersion(template);
+  const versionsRaw = await prisma.contractTemplateVersion.findMany({ where: { templateId: template.id }, orderBy: { version: "desc" } });
+  const versions: VersionView[] = versionsRaw.map((v) => ({
+    id: v.id, version: v.version, status: v.status, originalFileName: v.originalFileName, fileHash: v.fileHash, origin: v.origin,
+    createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(), publishedAt: v.publishedAt?.toISOString() ?? null, variables: v.variables as any, blocks: v.blocks as any,
+    acknowledgedStatics: v.acknowledgedStatics as any, analysis: v.analysis as any,
+  }));
+  // Gerar exige versão PUBLICADA (decisão humana); um modelo novo nasce só com o rascunho v1.
+  const publicada = versionsRaw.some((v) => v.status === "PUBLISHED");
+  const podeGerar = template.status === "ACTIVE" && publicada;
+  const rascunho = versionsRaw.find((v) => v.status === "DRAFT") ?? null;
   const [formLinksRaw, clientOptions] = await Promise.all([
     prisma.contractFormLink.findMany({
       where: { templateId: template.id, ownerId: workspaceRoot },
@@ -64,7 +81,7 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
     createdAtBR: formatInstantBR(l.createdAt),
   }));
 
-  const variables = (template.variables as unknown as TemplateVariable[]) ?? [];
+  const variables = variaveisDoEditor(template.variables, rascunho?.variables);
   const warnings = (template.warnings as unknown as string[]) ?? [];
   const lite: TemplateLite = {
     id: template.id,
@@ -100,8 +117,8 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
   return (
     <div>
       <div className="mb-2">
-        <Link href="/contratos" className="text-sm text-muted-foreground hover:underline inline-flex items-center gap-1">
-          <ArrowLeft className="h-3 w-3" /> Voltar para a biblioteca de modelos
+        <Link href="/contratos/modelos" className="text-sm text-muted-foreground hover:underline inline-flex items-center gap-1">
+          <ArrowLeft className="h-3 w-3" /> Voltar para os modelos de contrato
         </Link>
       </div>
       <PageHeader
@@ -115,14 +132,23 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
               </a>
             </Button>
             <TemplateEditDialog template={lite} />
-            <Button asChild>
-              <Link href={`/contratos/${template.id}/gerar`}>
-                <FileSignature className="h-4 w-4 mr-1" /> Gerar contrato a partir de Modelo
-              </Link>
-            </Button>
+            {podeGerar && (
+              <Button asChild>
+                <Link href={`/contratos/${template.id}/gerar`}>
+                  <FileSignature className="h-4 w-4 mr-1" /> Gerar contrato a partir de Modelo
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />
+      {!publicada && (
+        <p role="status" className="mb-3 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning-ink" data-testid="modelo-rascunho">
+          {rascunho
+            ? `Modelo em rascunho (v${rascunho.version}): ainda não gera contratos. Em “Versões do modelo”, confira variáveis, textos fixos (ex.: foro) e cláusulas, salve o rascunho e publique.`
+            : "Este modelo não tem versão publicada: não gera contratos."}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
         <Card className="lg:col-span-1">
@@ -184,11 +210,13 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
                 Confira se o documento utiliza variáveis no formato {"{{Nome da variável}}"}.
               </p>
             ) : (
-              <VariablesEditor templateId={template.id} variables={variables} />
+              <VariablesEditor templateId={template.id} variables={variables} draftUpdatedAt={rascunho?.updatedAt.toISOString() ?? ""} />
             )}
           </CardContent>
         </Card>
       </div>
+
+      <TemplateVersions templateId={template.id} versions={versions} canEdit={can(viewer, "contratos.editar")} />
 
       <FormLinkCard
         templateId={template.id}
@@ -242,7 +270,7 @@ export default async function TemplateDetailPage({ params }: { params: { id: str
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <GeneratedContractActions contract={g} />
+                      <GeneratedContractActions contract={g} integrated={!!g.documentVersion} />
                     </TableCell>
                   </TableRow>
                 ))}

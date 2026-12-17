@@ -506,3 +506,13 @@
     --chart-grid: 214 30% 89%;
   }
 }
+
+/* Merge produção × refino visual (dez/2026): fonts.css (produção) declara
+   --font-sans/--font-mono = Inter/JetBrains Mono em :root. A interface nova
+   usa a Geist (next/font/local, variáveis --font-geist-*). `html.fontes-geist`
+   tem especificidade maior que :root, então a Geist vence independentemente
+   da ordem dos CSS; as famílias da produção continuam disponíveis por nome. */
+html.fontes-geist {
+  --font-sans: var(--font-geist-sans), "Inter", "Inter Fallback";
+  --font-mono: var(--font-geist-mono), "JetBrains Mono", "JetBrains Mono Fallback";
+}

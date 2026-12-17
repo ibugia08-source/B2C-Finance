@@ -17,7 +17,7 @@ let cache: string | null = null;
 export async function currentWorkspaceId(): Promise<string> {
   if (cache) return cache;
   const w = await runWithoutScope(async () =>
-    prisma.workspace.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } })
+    prisma.workspace.findFirst({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } })
   );
   if (!w) throw new Error("Nenhum workspace configurado — rode as migrations.");
   cache = w.id;

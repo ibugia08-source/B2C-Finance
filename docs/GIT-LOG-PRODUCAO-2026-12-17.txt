@@ -1,0 +1,610 @@
+# Pasta: ~/Desktop/B2C-Finance-Local/projeto (Mac do Israel)
+# remote origin: https://github.com/b2cgestao-dot/B2C-Finance-backup.git (hoje: repository not found)
+# HEAD: ce9a7f45f881e7a8d2b952abf1ffbe1a819150b2 (feat/contratos-etapa-1-dominio); origin/main 9ec1c410cee2053e0aed0057cb67a23af6132ed9; tree 70098df375afbbd0a5e62fd4754c9ce8859e04d1
+# git status --short:        0 arquivos alterados
+
+## origin/main
+9ec1c41 Merge pull request #11 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+ce9a7f4 Contract preparation: one contractor sheet, terms in one place, server draft with a real save queue
+1957c89 Merge pull request #10 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+c504b25 Contracts: send result page for the same saved envelope after authorizing signature
+7989190 Merge pull request #9 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+fb20302 Contract preview: keep following an unconfirmed render, recover the same job after a worker 404
+9239699 Merge pull request #8 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+3682492 Client record: contract links keep the client, list linked dossiers, protect integrated actions
+a6c7f1a Merge pull request #7 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+77ae13e Clicksign webhook: match events by the recorded document key when metadata is absent
+4ecee1d Merge pull request #6 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+f8a987b Drive-off guards for manual Drive actions; template reanalysis only on drafts
+e9911f4 Merge pull request #5 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+aa900de Contracts template draft concurrency, Google OAuth client guard, Search Console file
+a104ea9 Merge PR #4: Clicksign connection without enabling real sending
+be30b88 Clicksign: prepare webhook URL and connect without enabling real sending
+c693906 Merge pull request #3 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+9ba14b4 Contracts automation flag panel, n8n alert env fix and public /sobre page
+3566faf Merge pull request #2 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+c04f630 Forms entries list-only; self-host UI fonts for deterministic builds
+facec9f Merge pull request #1 from b2cgestao-dot/feat/contratos-etapa-1-dominio
+7477cbe Prepare guarded production release for contracts
+c27fd43 Prepare privacy controls and guarded contract production release
+71f4e1c fix: esclarecer atualização da prévia após verificação
+c91dd33 fix: reconhecer edição do chat após localização da cláusula
+4a3f21e fix: acompanhar aprovação após preparar prévia
+9589dcc fix: reforçar segurança e recuperação do fluxo de contratos
+c37271e fix: auditar alertas obsoletos e adicionar retorno global
+d5d1fbb Confirma revisão na própria prévia e segue direto à assinatura
+5b0823a Permite ajustar trechos diretamente na prévia do contrato
+3095bb3 Atualiza prévia automaticamente após edição no chat
+59ce2fb Mantém prévia atualizando quando conversão termina durante leitura
+2628da7 Reduz esperas da edição e da prévia de contratos
+70adc75 Evita que avisos de carregamento cubram a prévia do PDF
+2af6469 Corrige prévia do PDF, datas parciais e falhas antigas do chat
+c62bea6 Simplifica o fluxo de contratos de modelos aprovados
+391e205 fix(contratos): publicar modelo com documentos literais
+8d20348 feat(contratos): cadastro de modelos com variaveis automaticas
+6ca08b7 feat(contratos): revisa cliente do Forms e atualiza geracao e PDF
+d45cf8e fix(contratos): mapeia e-mail compartilhado e recebe Forms sem IA automática
+9c910fb fix(contratos): preserva operações e corrige buscas e progresso
+3d932f0 Implementa a jornada de contratos com respostas do Forms, revisão com PDF e chat, e Drive fora da dependência
+1e0d155 Prepara retomada local da reformulação de contratos no VS Code
+62d36a2 Aplica build protegido também na configuração versionada da Vercel
+22fa436 Documenta pasta ativa e rotina automática de homologação
+78c6bee Usa referência explícita da branch no push automático
+ff124c9 Configura desenvolvimento local e publicação protegida da homologação
+accfa95 Recupera código homologado a9703c9 no disco interno
+e4e1dd0 Restauração: estado 369c651 (Telegram, módulo de contratos e homologação)
+13a2dbe Permitir remover cobrança mensal não paga com confirmação no bot (#1)
+502b284 Fix: relatório diário usa data civil do pagamento confirmado
+b58dc31 Fix: confirmação de Rotacionar/Revogar integração não abria
+98e8636 Fix Telegram delinquency lookup and guard code-only release
+9e1863e Fase 16 · bloco 3: hardening do Telegram, testes de segurança e guia de implantação
+b2e5a63 Fase 16 · bloco 2: Telegram com escrita (botões), PendingAction por botão e relatórios por pessoa
+76c1c87 Fase 16 · bloco 1: Telegram como canal principal (identidade, agente somente leitura, teste de conexão)
+236a100 Auditoria final API + n8n + agente: 2 correções, testes e checklist de release
+f51c47f Camada de conhecimento do agente (RAG) e prompt de sistema com os 10 princípios
+f9d3a44 Agente do WhatsApp com escrita controlada: PendingAction, prévia e SIM <código>
+1d0986c WhatsApp → usuário: MessagingIdentity, resolve-identity e delegação por identidade
+7686451 n8n: relatórios diários da manhã e da noite por WhatsApp (somente leitura)
+a21e428 n8n: workflow completo do agente somente leitura (b2c-finance-ai-agent-readonly)
+46372e6 Integração n8n versionada: agente de consulta via WhatsApp (somente leitura)
+1b8bf4d API V1: escritas controladas (clientes, status com vigência, pagamento, despesas, upsell, rotina)
+8dad70f API: trilha de atividades e Idempotency-Key (base para as escritas)
+b2771f9 Docs da API: script de exportação da OpenAPI (npm run openapi:export)
+ce99af5 Docs da API V1: OpenAPI 3.1 em /api/openapi.json, Swagger UI em /api/docs
+5098659 API V1 de leitura: 16 rotas /api/v1 com contrato padronizado
+881cb25 API /api/v1: autenticação por conta de serviço (n8n) e tela de Integrações
+178cd2e Domínio compartilhado: renovação, contratos, recorte por agência e evento de despesa
+47dc397 Camada de domínio compartilhada entre interface e futura API (sem mudança funcional)
+621e588 Docs: auditoria e plano técnico da API /api/v1 e integração n8n/WhatsApp
+3f2445f Visão geral: gráficos de evolução no lugar de Resultado mensal, Esperado × Recebido e Resumo do mês
+c052bd8 Status do cliente com vigência (histórico temporal por competência)
+4fe33fc Prazo de contrato Indeterminado
+0986829 Visão geral: Faturamento total esperado e Renovações esperadas no fim dos Indicadores do mês
+e9cab1c Cache de dados com a versão do deploy na chave
+9b16dc2 Faturamento esperado só com renovações TCV; adiantamento no mês do pagamento
+eff86e1 Renovações por data de expectativa + auditoria geral com correções
+b6ec93f Remove o funil comercial e dá aos Relatórios um espaço próprio
+a6fb21a Nichos como catálogo da plataforma: cadastro pelo ADMIN, sem duplicata, filtro com "Sem nicho"
+e0c43a6 Renovações com agenda única, Nova conta funcionando e filtros do relatório de clientes
+b3430da Documentação gerada do código, em vez de redigida à mão
+37de1f1 Corrige o build: "use server" não exporta constante
+56632fd Auditoria 11/09 · P0: período com fonte única (RP-01), parcial (DA-04), celular (RP-07)
+8d087cb Auditoria 11/09 · P0: destinos quebrados (UX-01) e blocos obsoletos (UX-13)
+8dfacec Auditoria 11/09 · P0: contrato de métricas (DA-01) e zero × ausente (DA-02)
+a464c3b Auditoria 11/09 · P0: contraste dos avisos (DS-01) e datas civis (DA-03)
+f058cfc CI: o job de PDFs roda no Node 22
+bd105fd P0.1 dos relatórios: exportação em PDF com documento próprio
+edeb393 Remodela o fluxo de caixa: projeção diária com horizonte do usuário
+b305efb Remove o rateio de mídia; a margem por cliente vira custo direto
+e350169 Remove a provisão tributária automática e a sugestão de reserva
+baa0a32 Remove as reservas (CashBox) e redefine a Liquidez disponível
+ccaf884 Remove a conciliação bancária (import de extrato, matches e Open Finance)
+cfb4ef9 Remove o Modo Fila; a régua priorizada vira lista na Inadimplência
+85d3f4b funcionalidade: excluir recebimento na Gestão do Mês, com estorno sem ponta solta
+3911378 manutencao: ferramental da correção da baixa em massa de 10/09/2026
+5753a2d rebranding: identidade "Clareza em movimento" no login e em toda a plataforma
+0e008c4 plano: registra a unificacao do Recebido no diário
+8c2d515 correcao: um so Recebido — Visão Geral passa a usar a mesma conta da Gestão do Mês
+0ec980a plano: registra o complemento da folha no diário
+daf2094 funcionalidade: complemento da folha — lançamentos e comissões após a folha paga
+fa1917c plano: registra a funcionalidade Receitas Extras do Mês no diário
+c7a5123 funcionalidade: Receitas Extras do Mês — quadro próprio, competência no cadastro, DRE
+b39cdc6 plano: registra correcao do assistente e a funcionalidade Limpar o sistema
+abd751b funcionalidade: Limpar o sistema com um botao (Configuracoes → Zona de risco, so ADMIN)
+00b26ef correcao: a zona de confirmacao da Importacao Total SEMPRE aparece apos a previa
+450db76 plano: marca F1.11-F1.14 do v2 e registra o diário da Importação Total
+f2abaf2 fase-1: F1.13 (v2) prévia obrigatória, reconciliação por mês e reversão do lote
+60f4e54 fase-1: F1.14 (v2) fotografias da importação — máquina do tempo responde mês importado
+a6714af fase-1: F1.12 (v2) motor da Importação Total — história por competência pelos serviços de domínio
+9ae940a fase-1: F1.11 (v2) parser da Importação Total — 3 abas, vocabulários fechados, conversor do formato largo, modelo baixável
+878861a correcao: setup do banco de teste usa o bootstrap (reentrante) em vez do seed-dev
+38d57f7 fase-1: F1.10 (v2) proveniência da Importação Total — sourceSheet e operation no ImportedRecord
+d8bc39b plano: reconcilia EXECUTAR v2 — delta real é a Importação Total multi-mês
+e5f88dd correcao: sessao orfa causava laco infinito entre /login e /dashboard
+5b01106 plano: registra o reset de producao de 03/09 e a correcao do diagnostico de dominio
+0a74341 docs: registra o bootstrap de instalacao limpa no manual dos scripts
+f5c2938 instalacao limpa: bootstrap no deploy faz banco vazio subir funcionando
+8f106a9 plano: registra go-live de 03/09 e os dois bugs achados pelo CI
+4d851c1 correcao: caixa de entrada de webhook trava entrega simultanea do mesmo evento
+97a0df8 correcao: bootstrap de banco novo — seed cria workspace, entidade, agência e bandeira do razão
+0b8304c plano: registra auditoria completa de 03/09 no diário
+b6f96c5 auditoria: catálogo sai do menu (governança 02 §7.10); classificações pessoais do v1 saem da criação em receitas e reservas (03 §6.1); comparativo rola tabelas no mobile
+1fc21cc auditoria: elimina duplicações — fonte única para MRR ativo, margem, 1-clique, parseBRL/percentual/meses/status; income-dialog ganha tratamento de erro
+c704760 auditoria: saneia scripts — guarda valida a URL real do Prisma e exige acordo entre URLs; seed v1 aposentado (db:seed → seed-dev); --forcar passa pela guarda; obsoletos arquivados; gate AA não fica cego
+afdc075 auditoria: remove código morto — pipeline PDF antiga (21 arquivos), 40+ exports e imports órfãos, relatório cartoes-limites
+872d9b4 ajustes: remove cadastro manual de contas; conserta HTML inválido do MetricCard e header
+31e064c plano: registra GATE FINAL — fases 0-5 e transversais completas, verify verde
+98026a2 transversal: T5 auditoria AA mecânica com trava no CI; 23 achados corrigidos
+f13b764 transversal: T6 catálogo nativo com 5 estados por componente e trava no CI
+9aa73d6 transversal: T7 correlation id por requisição, medições com p95 e alerta de orçamento
+0c98fc0 transversal: T2 MobileCards nas quatro tabelas operacionais, exclusões declaradas
+1b0cb30 fase-1: F1.19 conclusão — central de notificações com agrupamento no banco e teto diário
+330fa70 fase-1: F1.16 conclusão — pausar/retomar/reativar como serviço e linha do tempo das 3 trilhas
+1059057 fase-1: F1.15 conclusão — coluna opcional estabilidade/risco na Gestão do Mês
+5cc01c1 fase-5: F5.7 relatórios agendados e PWA; registra GATE F5
+d8624e1 fase-5: F5.6 retrato ampliado do assistente com agências, fechamento e sinais
+574a58d fase-5: F5.5 margem totalmente alocada com pool composto e distribuição no centavo
+2fdff59 fase-5: F5.4 NRR pelas vigências dos termos e previsão de churn por sinais declarados
+47b23f8 fase-5: F5.3 Open Finance por webhook e conciliação automática do óbvio
+fdb4645 fase-5: F5.2 gateway Pix/boleto com baixa idempotente pelo pipeline do motor
+34a8cfc fase-5: F5.1 despacho da régua em 1 clique via outbox, com teto diário por cliente
+9f1134d fase-4: registra GATE F4 com os limites de S2 e S24
+3644122 fase-4: F4.8 webhook AvanceCRM com idempotência de entrada e outbox na saída
+89be3ee fase-4: F4.7 comissão manual, com a ausência da regra automática testada
+afc9899 fase-4: F4.6 métricas comerciais no registry, com ROAS que exige base
+a0d170f fase-4: F4.5 metas comerciais e homes de closer e SDR
+5849749 fase-4: F4.4 handoff da venda e o último item do checklist medido
+edee9cd fase-4: F4.3 atividade diária do SDR em um toque por campo
+43e0349 fase-4: F4.2 funil kanban, tempo por etapa e indicações
+8524d02 fase-4: F4.1 esquema comercial e deduplicação lead x cliente
+c3da82b fase-3: registra GATE F3 com a exclusão de S19 e o limite de S25
+55c0a48 fase-3: F3.12 atalhos de tabela, undo global e e-mails no tema
+41323e0 fase-3: F3.11 fluxo de caixa por conta com projeção 30/60/90
+56d2aa4 fase-3: F3.10 rotina semanal
+699feef fase-3: F3.9 régua de cobrança e Modo Fila por teclado
+58615f7 fase-3: F3.5 conciliação bancária sem nada silencioso
+a4ba03c fase-3: F3.4 motor genérico de rateio, regras e margem de contribuição
+9b3838b fase-3: F3.7 reparcelamento que não cria receita nova
+4de2ac1 fase-3: F3.6 nota fiscal como registro opcional
+c19a7ff fase-3: F3.8 ajuste de cobrança sem fila de aprovação
+bafdf2c fase-3: F3.3 provisão x reserva de impostos + liquidez com reserva restrita
+13cbaa0 fase-3: F3.2 DRE gerencial direto do razão
+35f0769 fase-3: F3.1 razão completo — 17 eventos, guarda de natureza e estorno
+ee0aa4c fase-2: F2.10 tema documento — PDF da fotografia
+abd9d62 fase-2: F2.9 fotografias avulsas nomeadas
+85d5e13 fase-2: F2.8 job de integridade das fotografias
+db2c200 fase-2: F2.6 reabertura completa — rastro de reconferência e a saída dela
+0da9822 fase-2: F2.5 comparativo de períodos lado a lado
+d5a67b2 fase-2: F2.4 navegação em fotografia
+14e4fcc fase-2: F2.3 fotografia do período com serialização determinística
+d4bbef2 fase-2: F2.2 checklist de fechamento (16 itens) + assistente de rotina mensal
+2b2e51c fase-1: corrige o card de primeiros passos, que não renderizava
+417d49a fase-2: F2.1 ClosingPeriod + guarda de período ligada em todos os motores
+52675f3 fase-1: F1.21 início zerado + entrada de dados reais
+1d45368 fase-1: F1.20 setup guiado de primeiro uso + T4 EmptyState universal
+d9ff63e fase-1: F1.10 RBAC estendido, recorte de dados e permissão de campo
+a85b4fd plano: registra as 15 decisões da direção e reescreve o que elas mudam
+7eaa001 fase-1: F1.19 (2/3) painel do gestor
+b4fd4e1 fase-1: F1.16 histórico de preço e de gestores na ficha do cliente
+8fbb4e5 fase-1: F1.18 onboarding com template, board e prazos
+29a168b fase-1: F1.17 avaliação mensal em grade
+d9ef5d9 fase-1: F1.12 RLS nas tabelas novas + teste de cobertura
+04c73dd fase-1: F1.11 cache com escopo seguro
+8b3b79f fase-1: F1.7 TCV parcelado + métrica TCV vendido
+25a9eae fase-1: F1.6 razão ligado + job de verificação
+7970596 fase-1: F1.5 motores de domínio com o pipeline de 03 §4.1
+d982bfb fase-1: F1.9 trilha de auditoria append-only
+1e690e1 fase-1: F1.8 excedente vira crédito + T3 diálogos nativos eliminados
+05d9fb4 fase-1: F1.4 Billing 2.0 — aplicação de pagamento e paidTotal derivado
+1a69703 fase-1: corrige tipagem do callback de transação
+e516939 fase-1: F1.3 ClientManagerAssignment — quem responde pela conta vira fato com data
+6292df4 fase-1: F1.2 CommercialTerm — o valor combinado vira linha do tempo
+692984f fase-1: F1.1 Client mestre + ClientAgencyRelationship
+5051655 fase-1: F1.16 (parcial) Carteira — agrupamento com subtotais e dedupe no cadastro
+d37cc2d fase-1: F1.15 (parcial) Gestão do Mês — cards com ajuda, base temporal e "Projeção do mês"
+ff2d1ef fase-1: F1.19 (1/3) painel executivo na composição normativa do 02 §5.1
+8995009 fase-1: F1.14 barra global, busca, paleta e atalhos
+
+## feat/contratos-etapa-1-dominio
+ce9a7f4 Contract preparation: one contractor sheet, terms in one place, server draft with a real save queue
+c504b25 Contracts: send result page for the same saved envelope after authorizing signature
+fb20302 Contract preview: keep following an unconfirmed render, recover the same job after a worker 404
+3682492 Client record: contract links keep the client, list linked dossiers, protect integrated actions
+77ae13e Clicksign webhook: match events by the recorded document key when metadata is absent
+f8a987b Drive-off guards for manual Drive actions; template reanalysis only on drafts
+aa900de Contracts template draft concurrency, Google OAuth client guard, Search Console file
+be30b88 Clicksign: prepare webhook URL and connect without enabling real sending
+9ba14b4 Contracts automation flag panel, n8n alert env fix and public /sobre page
+c04f630 Forms entries list-only; self-host UI fonts for deterministic builds
+7477cbe Prepare guarded production release for contracts
+c27fd43 Prepare privacy controls and guarded contract production release
+71f4e1c fix: esclarecer atualização da prévia após verificação
+c91dd33 fix: reconhecer edição do chat após localização da cláusula
+4a3f21e fix: acompanhar aprovação após preparar prévia
+9589dcc fix: reforçar segurança e recuperação do fluxo de contratos
+c37271e fix: auditar alertas obsoletos e adicionar retorno global
+d5d1fbb Confirma revisão na própria prévia e segue direto à assinatura
+5b0823a Permite ajustar trechos diretamente na prévia do contrato
+3095bb3 Atualiza prévia automaticamente após edição no chat
+59ce2fb Mantém prévia atualizando quando conversão termina durante leitura
+2628da7 Reduz esperas da edição e da prévia de contratos
+70adc75 Evita que avisos de carregamento cubram a prévia do PDF
+2af6469 Corrige prévia do PDF, datas parciais e falhas antigas do chat
+c62bea6 Simplifica o fluxo de contratos de modelos aprovados
+391e205 fix(contratos): publicar modelo com documentos literais
+8d20348 feat(contratos): cadastro de modelos com variaveis automaticas
+6ca08b7 feat(contratos): revisa cliente do Forms e atualiza geracao e PDF
+d45cf8e fix(contratos): mapeia e-mail compartilhado e recebe Forms sem IA automática
+9c910fb fix(contratos): preserva operações e corrige buscas e progresso
+3d932f0 Implementa a jornada de contratos com respostas do Forms, revisão com PDF e chat, e Drive fora da dependência
+1e0d155 Prepara retomada local da reformulação de contratos no VS Code
+62d36a2 Aplica build protegido também na configuração versionada da Vercel
+22fa436 Documenta pasta ativa e rotina automática de homologação
+78c6bee Usa referência explícita da branch no push automático
+ff124c9 Configura desenvolvimento local e publicação protegida da homologação
+accfa95 Recupera código homologado a9703c9 no disco interno
+e4e1dd0 Restauração: estado 369c651 (Telegram, módulo de contratos e homologação)
+13a2dbe Permitir remover cobrança mensal não paga com confirmação no bot (#1)
+502b284 Fix: relatório diário usa data civil do pagamento confirmado
+b58dc31 Fix: confirmação de Rotacionar/Revogar integração não abria
+98e8636 Fix Telegram delinquency lookup and guard code-only release
+9e1863e Fase 16 · bloco 3: hardening do Telegram, testes de segurança e guia de implantação
+b2e5a63 Fase 16 · bloco 2: Telegram com escrita (botões), PendingAction por botão e relatórios por pessoa
+76c1c87 Fase 16 · bloco 1: Telegram como canal principal (identidade, agente somente leitura, teste de conexão)
+236a100 Auditoria final API + n8n + agente: 2 correções, testes e checklist de release
+f51c47f Camada de conhecimento do agente (RAG) e prompt de sistema com os 10 princípios
+f9d3a44 Agente do WhatsApp com escrita controlada: PendingAction, prévia e SIM <código>
+1d0986c WhatsApp → usuário: MessagingIdentity, resolve-identity e delegação por identidade
+7686451 n8n: relatórios diários da manhã e da noite por WhatsApp (somente leitura)
+a21e428 n8n: workflow completo do agente somente leitura (b2c-finance-ai-agent-readonly)
+46372e6 Integração n8n versionada: agente de consulta via WhatsApp (somente leitura)
+1b8bf4d API V1: escritas controladas (clientes, status com vigência, pagamento, despesas, upsell, rotina)
+8dad70f API: trilha de atividades e Idempotency-Key (base para as escritas)
+b2771f9 Docs da API: script de exportação da OpenAPI (npm run openapi:export)
+ce99af5 Docs da API V1: OpenAPI 3.1 em /api/openapi.json, Swagger UI em /api/docs
+5098659 API V1 de leitura: 16 rotas /api/v1 com contrato padronizado
+881cb25 API /api/v1: autenticação por conta de serviço (n8n) e tela de Integrações
+178cd2e Domínio compartilhado: renovação, contratos, recorte por agência e evento de despesa
+47dc397 Camada de domínio compartilhada entre interface e futura API (sem mudança funcional)
+621e588 Docs: auditoria e plano técnico da API /api/v1 e integração n8n/WhatsApp
+3f2445f Visão geral: gráficos de evolução no lugar de Resultado mensal, Esperado × Recebido e Resumo do mês
+c052bd8 Status do cliente com vigência (histórico temporal por competência)
+4fe33fc Prazo de contrato Indeterminado
+0986829 Visão geral: Faturamento total esperado e Renovações esperadas no fim dos Indicadores do mês
+e9cab1c Cache de dados com a versão do deploy na chave
+9b16dc2 Faturamento esperado só com renovações TCV; adiantamento no mês do pagamento
+eff86e1 Renovações por data de expectativa + auditoria geral com correções
+b6ec93f Remove o funil comercial e dá aos Relatórios um espaço próprio
+a6fb21a Nichos como catálogo da plataforma: cadastro pelo ADMIN, sem duplicata, filtro com "Sem nicho"
+e0c43a6 Renovações com agenda única, Nova conta funcionando e filtros do relatório de clientes
+b3430da Documentação gerada do código, em vez de redigida à mão
+37de1f1 Corrige o build: "use server" não exporta constante
+56632fd Auditoria 11/09 · P0: período com fonte única (RP-01), parcial (DA-04), celular (RP-07)
+8d087cb Auditoria 11/09 · P0: destinos quebrados (UX-01) e blocos obsoletos (UX-13)
+8dfacec Auditoria 11/09 · P0: contrato de métricas (DA-01) e zero × ausente (DA-02)
+a464c3b Auditoria 11/09 · P0: contraste dos avisos (DS-01) e datas civis (DA-03)
+f058cfc CI: o job de PDFs roda no Node 22
+bd105fd P0.1 dos relatórios: exportação em PDF com documento próprio
+edeb393 Remodela o fluxo de caixa: projeção diária com horizonte do usuário
+b305efb Remove o rateio de mídia; a margem por cliente vira custo direto
+e350169 Remove a provisão tributária automática e a sugestão de reserva
+baa0a32 Remove as reservas (CashBox) e redefine a Liquidez disponível
+ccaf884 Remove a conciliação bancária (import de extrato, matches e Open Finance)
+cfb4ef9 Remove o Modo Fila; a régua priorizada vira lista na Inadimplência
+85d3f4b funcionalidade: excluir recebimento na Gestão do Mês, com estorno sem ponta solta
+3911378 manutencao: ferramental da correção da baixa em massa de 10/09/2026
+5753a2d rebranding: identidade "Clareza em movimento" no login e em toda a plataforma
+0e008c4 plano: registra a unificacao do Recebido no diário
+8c2d515 correcao: um so Recebido — Visão Geral passa a usar a mesma conta da Gestão do Mês
+0ec980a plano: registra o complemento da folha no diário
+daf2094 funcionalidade: complemento da folha — lançamentos e comissões após a folha paga
+fa1917c plano: registra a funcionalidade Receitas Extras do Mês no diário
+c7a5123 funcionalidade: Receitas Extras do Mês — quadro próprio, competência no cadastro, DRE
+b39cdc6 plano: registra correcao do assistente e a funcionalidade Limpar o sistema
+abd751b funcionalidade: Limpar o sistema com um botao (Configuracoes → Zona de risco, so ADMIN)
+00b26ef correcao: a zona de confirmacao da Importacao Total SEMPRE aparece apos a previa
+450db76 plano: marca F1.11-F1.14 do v2 e registra o diário da Importação Total
+f2abaf2 fase-1: F1.13 (v2) prévia obrigatória, reconciliação por mês e reversão do lote
+60f4e54 fase-1: F1.14 (v2) fotografias da importação — máquina do tempo responde mês importado
+a6714af fase-1: F1.12 (v2) motor da Importação Total — história por competência pelos serviços de domínio
+9ae940a fase-1: F1.11 (v2) parser da Importação Total — 3 abas, vocabulários fechados, conversor do formato largo, modelo baixável
+878861a correcao: setup do banco de teste usa o bootstrap (reentrante) em vez do seed-dev
+38d57f7 fase-1: F1.10 (v2) proveniência da Importação Total — sourceSheet e operation no ImportedRecord
+d8bc39b plano: reconcilia EXECUTAR v2 — delta real é a Importação Total multi-mês
+e5f88dd correcao: sessao orfa causava laco infinito entre /login e /dashboard
+5b01106 plano: registra o reset de producao de 03/09 e a correcao do diagnostico de dominio
+0a74341 docs: registra o bootstrap de instalacao limpa no manual dos scripts
+f5c2938 instalacao limpa: bootstrap no deploy faz banco vazio subir funcionando
+8f106a9 plano: registra go-live de 03/09 e os dois bugs achados pelo CI
+4d851c1 correcao: caixa de entrada de webhook trava entrega simultanea do mesmo evento
+97a0df8 correcao: bootstrap de banco novo — seed cria workspace, entidade, agência e bandeira do razão
+0b8304c plano: registra auditoria completa de 03/09 no diário
+b6f96c5 auditoria: catálogo sai do menu (governança 02 §7.10); classificações pessoais do v1 saem da criação em receitas e reservas (03 §6.1); comparativo rola tabelas no mobile
+1fc21cc auditoria: elimina duplicações — fonte única para MRR ativo, margem, 1-clique, parseBRL/percentual/meses/status; income-dialog ganha tratamento de erro
+c704760 auditoria: saneia scripts — guarda valida a URL real do Prisma e exige acordo entre URLs; seed v1 aposentado (db:seed → seed-dev); --forcar passa pela guarda; obsoletos arquivados; gate AA não fica cego
+afdc075 auditoria: remove código morto — pipeline PDF antiga (21 arquivos), 40+ exports e imports órfãos, relatório cartoes-limites
+872d9b4 ajustes: remove cadastro manual de contas; conserta HTML inválido do MetricCard e header
+31e064c plano: registra GATE FINAL — fases 0-5 e transversais completas, verify verde
+98026a2 transversal: T5 auditoria AA mecânica com trava no CI; 23 achados corrigidos
+f13b764 transversal: T6 catálogo nativo com 5 estados por componente e trava no CI
+9aa73d6 transversal: T7 correlation id por requisição, medições com p95 e alerta de orçamento
+0c98fc0 transversal: T2 MobileCards nas quatro tabelas operacionais, exclusões declaradas
+1b0cb30 fase-1: F1.19 conclusão — central de notificações com agrupamento no banco e teto diário
+330fa70 fase-1: F1.16 conclusão — pausar/retomar/reativar como serviço e linha do tempo das 3 trilhas
+1059057 fase-1: F1.15 conclusão — coluna opcional estabilidade/risco na Gestão do Mês
+5cc01c1 fase-5: F5.7 relatórios agendados e PWA; registra GATE F5
+d8624e1 fase-5: F5.6 retrato ampliado do assistente com agências, fechamento e sinais
+574a58d fase-5: F5.5 margem totalmente alocada com pool composto e distribuição no centavo
+2fdff59 fase-5: F5.4 NRR pelas vigências dos termos e previsão de churn por sinais declarados
+47b23f8 fase-5: F5.3 Open Finance por webhook e conciliação automática do óbvio
+fdb4645 fase-5: F5.2 gateway Pix/boleto com baixa idempotente pelo pipeline do motor
+34a8cfc fase-5: F5.1 despacho da régua em 1 clique via outbox, com teto diário por cliente
+9f1134d fase-4: registra GATE F4 com os limites de S2 e S24
+3644122 fase-4: F4.8 webhook AvanceCRM com idempotência de entrada e outbox na saída
+89be3ee fase-4: F4.7 comissão manual, com a ausência da regra automática testada
+afc9899 fase-4: F4.6 métricas comerciais no registry, com ROAS que exige base
+a0d170f fase-4: F4.5 metas comerciais e homes de closer e SDR
+5849749 fase-4: F4.4 handoff da venda e o último item do checklist medido
+edee9cd fase-4: F4.3 atividade diária do SDR em um toque por campo
+43e0349 fase-4: F4.2 funil kanban, tempo por etapa e indicações
+8524d02 fase-4: F4.1 esquema comercial e deduplicação lead x cliente
+c3da82b fase-3: registra GATE F3 com a exclusão de S19 e o limite de S25
+55c0a48 fase-3: F3.12 atalhos de tabela, undo global e e-mails no tema
+41323e0 fase-3: F3.11 fluxo de caixa por conta com projeção 30/60/90
+56d2aa4 fase-3: F3.10 rotina semanal
+699feef fase-3: F3.9 régua de cobrança e Modo Fila por teclado
+58615f7 fase-3: F3.5 conciliação bancária sem nada silencioso
+a4ba03c fase-3: F3.4 motor genérico de rateio, regras e margem de contribuição
+9b3838b fase-3: F3.7 reparcelamento que não cria receita nova
+4de2ac1 fase-3: F3.6 nota fiscal como registro opcional
+c19a7ff fase-3: F3.8 ajuste de cobrança sem fila de aprovação
+bafdf2c fase-3: F3.3 provisão x reserva de impostos + liquidez com reserva restrita
+13cbaa0 fase-3: F3.2 DRE gerencial direto do razão
+35f0769 fase-3: F3.1 razão completo — 17 eventos, guarda de natureza e estorno
+ee0aa4c fase-2: F2.10 tema documento — PDF da fotografia
+abd9d62 fase-2: F2.9 fotografias avulsas nomeadas
+85d5e13 fase-2: F2.8 job de integridade das fotografias
+db2c200 fase-2: F2.6 reabertura completa — rastro de reconferência e a saída dela
+0da9822 fase-2: F2.5 comparativo de períodos lado a lado
+d5a67b2 fase-2: F2.4 navegação em fotografia
+14e4fcc fase-2: F2.3 fotografia do período com serialização determinística
+d4bbef2 fase-2: F2.2 checklist de fechamento (16 itens) + assistente de rotina mensal
+2b2e51c fase-1: corrige o card de primeiros passos, que não renderizava
+417d49a fase-2: F2.1 ClosingPeriod + guarda de período ligada em todos os motores
+52675f3 fase-1: F1.21 início zerado + entrada de dados reais
+1d45368 fase-1: F1.20 setup guiado de primeiro uso + T4 EmptyState universal
+d9ff63e fase-1: F1.10 RBAC estendido, recorte de dados e permissão de campo
+a85b4fd plano: registra as 15 decisões da direção e reescreve o que elas mudam
+7eaa001 fase-1: F1.19 (2/3) painel do gestor
+b4fd4e1 fase-1: F1.16 histórico de preço e de gestores na ficha do cliente
+8fbb4e5 fase-1: F1.18 onboarding com template, board e prazos
+29a168b fase-1: F1.17 avaliação mensal em grade
+d9ef5d9 fase-1: F1.12 RLS nas tabelas novas + teste de cobertura
+04c73dd fase-1: F1.11 cache com escopo seguro
+8b3b79f fase-1: F1.7 TCV parcelado + métrica TCV vendido
+25a9eae fase-1: F1.6 razão ligado + job de verificação
+7970596 fase-1: F1.5 motores de domínio com o pipeline de 03 §4.1
+d982bfb fase-1: F1.9 trilha de auditoria append-only
+1e690e1 fase-1: F1.8 excedente vira crédito + T3 diálogos nativos eliminados
+05d9fb4 fase-1: F1.4 Billing 2.0 — aplicação de pagamento e paidTotal derivado
+1a69703 fase-1: corrige tipagem do callback de transação
+e516939 fase-1: F1.3 ClientManagerAssignment — quem responde pela conta vira fato com data
+6292df4 fase-1: F1.2 CommercialTerm — o valor combinado vira linha do tempo
+692984f fase-1: F1.1 Client mestre + ClientAgencyRelationship
+5051655 fase-1: F1.16 (parcial) Carteira — agrupamento com subtotais e dedupe no cadastro
+d37cc2d fase-1: F1.15 (parcial) Gestão do Mês — cards com ajuda, base temporal e "Projeção do mês"
+ff2d1ef fase-1: F1.19 (1/3) painel executivo na composição normativa do 02 §5.1
+8995009 fase-1: F1.14 barra global, busca, paleta e atalhos
+77aa887 fase-1: F1.13 design tokens + T1 card de métrica único
+663e4ac fase-0: avaliação do GATE F0 — 2 de 3 critérios, portão fechado
+ce5c0ce fase-0: F0.11 dry-run de cutover (parcial) e F0.12 portão de CI
+dad2786 fix(outbox): corrida de relógio fazia o worker pular eventos
+48e29a8 fase-0: F0.10 Transactional Outbox
+aaae6cd fase-0: F0.9 constraints de idempotência no banco
+7c0d178 fase-0: F0.8 AccountingEngine e matriz canônica de eventos
+c98a3cc fase-0: F0.7 registry de métricas v1 e motor por chave
+34a79fd fase-0: F0.6 plano de contas gerencial-contábil
+ce0795e fase-0: F0.5 EntidadeLegal, Agência e Grupo Econômico
+ad65b54 fase-0: F0.4 competência canônica, instantes em UTC e Workspace
+
+## main
+13a2dbe Permitir remover cobrança mensal não paga com confirmação no bot (#1)
+502b284 Fix: relatório diário usa data civil do pagamento confirmado
+b58dc31 Fix: confirmação de Rotacionar/Revogar integração não abria
+98e8636 Fix Telegram delinquency lookup and guard code-only release
+9e1863e Fase 16 · bloco 3: hardening do Telegram, testes de segurança e guia de implantação
+b2e5a63 Fase 16 · bloco 2: Telegram com escrita (botões), PendingAction por botão e relatórios por pessoa
+76c1c87 Fase 16 · bloco 1: Telegram como canal principal (identidade, agente somente leitura, teste de conexão)
+236a100 Auditoria final API + n8n + agente: 2 correções, testes e checklist de release
+f51c47f Camada de conhecimento do agente (RAG) e prompt de sistema com os 10 princípios
+f9d3a44 Agente do WhatsApp com escrita controlada: PendingAction, prévia e SIM <código>
+1d0986c WhatsApp → usuário: MessagingIdentity, resolve-identity e delegação por identidade
+7686451 n8n: relatórios diários da manhã e da noite por WhatsApp (somente leitura)
+a21e428 n8n: workflow completo do agente somente leitura (b2c-finance-ai-agent-readonly)
+46372e6 Integração n8n versionada: agente de consulta via WhatsApp (somente leitura)
+1b8bf4d API V1: escritas controladas (clientes, status com vigência, pagamento, despesas, upsell, rotina)
+8dad70f API: trilha de atividades e Idempotency-Key (base para as escritas)
+b2771f9 Docs da API: script de exportação da OpenAPI (npm run openapi:export)
+ce99af5 Docs da API V1: OpenAPI 3.1 em /api/openapi.json, Swagger UI em /api/docs
+5098659 API V1 de leitura: 16 rotas /api/v1 com contrato padronizado
+881cb25 API /api/v1: autenticação por conta de serviço (n8n) e tela de Integrações
+178cd2e Domínio compartilhado: renovação, contratos, recorte por agência e evento de despesa
+47dc397 Camada de domínio compartilhada entre interface e futura API (sem mudança funcional)
+621e588 Docs: auditoria e plano técnico da API /api/v1 e integração n8n/WhatsApp
+3f2445f Visão geral: gráficos de evolução no lugar de Resultado mensal, Esperado × Recebido e Resumo do mês
+c052bd8 Status do cliente com vigência (histórico temporal por competência)
+4fe33fc Prazo de contrato Indeterminado
+0986829 Visão geral: Faturamento total esperado e Renovações esperadas no fim dos Indicadores do mês
+e9cab1c Cache de dados com a versão do deploy na chave
+9b16dc2 Faturamento esperado só com renovações TCV; adiantamento no mês do pagamento
+eff86e1 Renovações por data de expectativa + auditoria geral com correções
+b6ec93f Remove o funil comercial e dá aos Relatórios um espaço próprio
+a6fb21a Nichos como catálogo da plataforma: cadastro pelo ADMIN, sem duplicata, filtro com "Sem nicho"
+e0c43a6 Renovações com agenda única, Nova conta funcionando e filtros do relatório de clientes
+b3430da Documentação gerada do código, em vez de redigida à mão
+37de1f1 Corrige o build: "use server" não exporta constante
+56632fd Auditoria 11/09 · P0: período com fonte única (RP-01), parcial (DA-04), celular (RP-07)
+8d087cb Auditoria 11/09 · P0: destinos quebrados (UX-01) e blocos obsoletos (UX-13)
+8dfacec Auditoria 11/09 · P0: contrato de métricas (DA-01) e zero × ausente (DA-02)
+a464c3b Auditoria 11/09 · P0: contraste dos avisos (DS-01) e datas civis (DA-03)
+f058cfc CI: o job de PDFs roda no Node 22
+bd105fd P0.1 dos relatórios: exportação em PDF com documento próprio
+edeb393 Remodela o fluxo de caixa: projeção diária com horizonte do usuário
+b305efb Remove o rateio de mídia; a margem por cliente vira custo direto
+e350169 Remove a provisão tributária automática e a sugestão de reserva
+baa0a32 Remove as reservas (CashBox) e redefine a Liquidez disponível
+ccaf884 Remove a conciliação bancária (import de extrato, matches e Open Finance)
+cfb4ef9 Remove o Modo Fila; a régua priorizada vira lista na Inadimplência
+85d3f4b funcionalidade: excluir recebimento na Gestão do Mês, com estorno sem ponta solta
+3911378 manutencao: ferramental da correção da baixa em massa de 10/09/2026
+5753a2d rebranding: identidade "Clareza em movimento" no login e em toda a plataforma
+0e008c4 plano: registra a unificacao do Recebido no diário
+8c2d515 correcao: um so Recebido — Visão Geral passa a usar a mesma conta da Gestão do Mês
+0ec980a plano: registra o complemento da folha no diário
+daf2094 funcionalidade: complemento da folha — lançamentos e comissões após a folha paga
+fa1917c plano: registra a funcionalidade Receitas Extras do Mês no diário
+c7a5123 funcionalidade: Receitas Extras do Mês — quadro próprio, competência no cadastro, DRE
+b39cdc6 plano: registra correcao do assistente e a funcionalidade Limpar o sistema
+abd751b funcionalidade: Limpar o sistema com um botao (Configuracoes → Zona de risco, so ADMIN)
+00b26ef correcao: a zona de confirmacao da Importacao Total SEMPRE aparece apos a previa
+450db76 plano: marca F1.11-F1.14 do v2 e registra o diário da Importação Total
+f2abaf2 fase-1: F1.13 (v2) prévia obrigatória, reconciliação por mês e reversão do lote
+60f4e54 fase-1: F1.14 (v2) fotografias da importação — máquina do tempo responde mês importado
+a6714af fase-1: F1.12 (v2) motor da Importação Total — história por competência pelos serviços de domínio
+9ae940a fase-1: F1.11 (v2) parser da Importação Total — 3 abas, vocabulários fechados, conversor do formato largo, modelo baixável
+878861a correcao: setup do banco de teste usa o bootstrap (reentrante) em vez do seed-dev
+38d57f7 fase-1: F1.10 (v2) proveniência da Importação Total — sourceSheet e operation no ImportedRecord
+d8bc39b plano: reconcilia EXECUTAR v2 — delta real é a Importação Total multi-mês
+e5f88dd correcao: sessao orfa causava laco infinito entre /login e /dashboard
+5b01106 plano: registra o reset de producao de 03/09 e a correcao do diagnostico de dominio
+0a74341 docs: registra o bootstrap de instalacao limpa no manual dos scripts
+f5c2938 instalacao limpa: bootstrap no deploy faz banco vazio subir funcionando
+8f106a9 plano: registra go-live de 03/09 e os dois bugs achados pelo CI
+4d851c1 correcao: caixa de entrada de webhook trava entrega simultanea do mesmo evento
+97a0df8 correcao: bootstrap de banco novo — seed cria workspace, entidade, agência e bandeira do razão
+0b8304c plano: registra auditoria completa de 03/09 no diário
+b6f96c5 auditoria: catálogo sai do menu (governança 02 §7.10); classificações pessoais do v1 saem da criação em receitas e reservas (03 §6.1); comparativo rola tabelas no mobile
+1fc21cc auditoria: elimina duplicações — fonte única para MRR ativo, margem, 1-clique, parseBRL/percentual/meses/status; income-dialog ganha tratamento de erro
+c704760 auditoria: saneia scripts — guarda valida a URL real do Prisma e exige acordo entre URLs; seed v1 aposentado (db:seed → seed-dev); --forcar passa pela guarda; obsoletos arquivados; gate AA não fica cego
+afdc075 auditoria: remove código morto — pipeline PDF antiga (21 arquivos), 40+ exports e imports órfãos, relatório cartoes-limites
+872d9b4 ajustes: remove cadastro manual de contas; conserta HTML inválido do MetricCard e header
+31e064c plano: registra GATE FINAL — fases 0-5 e transversais completas, verify verde
+98026a2 transversal: T5 auditoria AA mecânica com trava no CI; 23 achados corrigidos
+f13b764 transversal: T6 catálogo nativo com 5 estados por componente e trava no CI
+9aa73d6 transversal: T7 correlation id por requisição, medições com p95 e alerta de orçamento
+0c98fc0 transversal: T2 MobileCards nas quatro tabelas operacionais, exclusões declaradas
+1b0cb30 fase-1: F1.19 conclusão — central de notificações com agrupamento no banco e teto diário
+330fa70 fase-1: F1.16 conclusão — pausar/retomar/reativar como serviço e linha do tempo das 3 trilhas
+1059057 fase-1: F1.15 conclusão — coluna opcional estabilidade/risco na Gestão do Mês
+5cc01c1 fase-5: F5.7 relatórios agendados e PWA; registra GATE F5
+d8624e1 fase-5: F5.6 retrato ampliado do assistente com agências, fechamento e sinais
+574a58d fase-5: F5.5 margem totalmente alocada com pool composto e distribuição no centavo
+2fdff59 fase-5: F5.4 NRR pelas vigências dos termos e previsão de churn por sinais declarados
+47b23f8 fase-5: F5.3 Open Finance por webhook e conciliação automática do óbvio
+fdb4645 fase-5: F5.2 gateway Pix/boleto com baixa idempotente pelo pipeline do motor
+34a8cfc fase-5: F5.1 despacho da régua em 1 clique via outbox, com teto diário por cliente
+9f1134d fase-4: registra GATE F4 com os limites de S2 e S24
+3644122 fase-4: F4.8 webhook AvanceCRM com idempotência de entrada e outbox na saída
+89be3ee fase-4: F4.7 comissão manual, com a ausência da regra automática testada
+afc9899 fase-4: F4.6 métricas comerciais no registry, com ROAS que exige base
+a0d170f fase-4: F4.5 metas comerciais e homes de closer e SDR
+5849749 fase-4: F4.4 handoff da venda e o último item do checklist medido
+edee9cd fase-4: F4.3 atividade diária do SDR em um toque por campo
+43e0349 fase-4: F4.2 funil kanban, tempo por etapa e indicações
+8524d02 fase-4: F4.1 esquema comercial e deduplicação lead x cliente
+c3da82b fase-3: registra GATE F3 com a exclusão de S19 e o limite de S25
+55c0a48 fase-3: F3.12 atalhos de tabela, undo global e e-mails no tema
+41323e0 fase-3: F3.11 fluxo de caixa por conta com projeção 30/60/90
+56d2aa4 fase-3: F3.10 rotina semanal
+699feef fase-3: F3.9 régua de cobrança e Modo Fila por teclado
+58615f7 fase-3: F3.5 conciliação bancária sem nada silencioso
+a4ba03c fase-3: F3.4 motor genérico de rateio, regras e margem de contribuição
+9b3838b fase-3: F3.7 reparcelamento que não cria receita nova
+4de2ac1 fase-3: F3.6 nota fiscal como registro opcional
+c19a7ff fase-3: F3.8 ajuste de cobrança sem fila de aprovação
+bafdf2c fase-3: F3.3 provisão x reserva de impostos + liquidez com reserva restrita
+13cbaa0 fase-3: F3.2 DRE gerencial direto do razão
+35f0769 fase-3: F3.1 razão completo — 17 eventos, guarda de natureza e estorno
+ee0aa4c fase-2: F2.10 tema documento — PDF da fotografia
+abd9d62 fase-2: F2.9 fotografias avulsas nomeadas
+85d5e13 fase-2: F2.8 job de integridade das fotografias
+db2c200 fase-2: F2.6 reabertura completa — rastro de reconferência e a saída dela
+0da9822 fase-2: F2.5 comparativo de períodos lado a lado
+d5a67b2 fase-2: F2.4 navegação em fotografia
+14e4fcc fase-2: F2.3 fotografia do período com serialização determinística
+d4bbef2 fase-2: F2.2 checklist de fechamento (16 itens) + assistente de rotina mensal
+2b2e51c fase-1: corrige o card de primeiros passos, que não renderizava
+417d49a fase-2: F2.1 ClosingPeriod + guarda de período ligada em todos os motores
+52675f3 fase-1: F1.21 início zerado + entrada de dados reais
+1d45368 fase-1: F1.20 setup guiado de primeiro uso + T4 EmptyState universal
+d9ff63e fase-1: F1.10 RBAC estendido, recorte de dados e permissão de campo
+a85b4fd plano: registra as 15 decisões da direção e reescreve o que elas mudam
+7eaa001 fase-1: F1.19 (2/3) painel do gestor
+b4fd4e1 fase-1: F1.16 histórico de preço e de gestores na ficha do cliente
+8fbb4e5 fase-1: F1.18 onboarding com template, board e prazos
+29a168b fase-1: F1.17 avaliação mensal em grade
+d9ef5d9 fase-1: F1.12 RLS nas tabelas novas + teste de cobertura
+04c73dd fase-1: F1.11 cache com escopo seguro
+8b3b79f fase-1: F1.7 TCV parcelado + métrica TCV vendido
+25a9eae fase-1: F1.6 razão ligado + job de verificação
+7970596 fase-1: F1.5 motores de domínio com o pipeline de 03 §4.1
+d982bfb fase-1: F1.9 trilha de auditoria append-only
+1e690e1 fase-1: F1.8 excedente vira crédito + T3 diálogos nativos eliminados
+05d9fb4 fase-1: F1.4 Billing 2.0 — aplicação de pagamento e paidTotal derivado
+1a69703 fase-1: corrige tipagem do callback de transação
+e516939 fase-1: F1.3 ClientManagerAssignment — quem responde pela conta vira fato com data
+6292df4 fase-1: F1.2 CommercialTerm — o valor combinado vira linha do tempo
+692984f fase-1: F1.1 Client mestre + ClientAgencyRelationship
+5051655 fase-1: F1.16 (parcial) Carteira — agrupamento com subtotais e dedupe no cadastro
+d37cc2d fase-1: F1.15 (parcial) Gestão do Mês — cards com ajuda, base temporal e "Projeção do mês"
+ff2d1ef fase-1: F1.19 (1/3) painel executivo na composição normativa do 02 §5.1
+8995009 fase-1: F1.14 barra global, busca, paleta e atalhos
+77aa887 fase-1: F1.13 design tokens + T1 card de métrica único
+663e4ac fase-0: avaliação do GATE F0 — 2 de 3 critérios, portão fechado
+ce5c0ce fase-0: F0.11 dry-run de cutover (parcial) e F0.12 portão de CI
+dad2786 fix(outbox): corrida de relógio fazia o worker pular eventos
+48e29a8 fase-0: F0.10 Transactional Outbox
+aaae6cd fase-0: F0.9 constraints de idempotência no banco
+7c0d178 fase-0: F0.8 AccountingEngine e matriz canônica de eventos
+c98a3cc fase-0: F0.7 registry de métricas v1 e motor por chave
+34a79fd fase-0: F0.6 plano de contas gerencial-contábil
+ce0795e fase-0: F0.5 EntidadeLegal, Agência e Grupo Econômico
+ad65b54 fase-0: F0.4 competência canônica, instantes em UTC e Workspace
+e3fb083 chore: ignora as duplicatas "arquivo 2.ext" criadas pelo iCloud
+f325403 fase-0: F0.3 dinheiro em Decimal(14,2)
+47426b5 fase-0: F0.2 suíte de proteção do v1 (37 testes)
+a6452a2 fase-0: F0.1 ambientes (guarda de scripts, staging separado, .env local por padrão)
+1707178 B2C Finance 2: identidade nova, barra superior e os 4 pilares do dono
+d00f776 Reconstrução da experiência: navegação por 6 áreas + telas essenciais
+8b2d154 feat(reestruturacao): módulo Retenção + diagnóstico 2026 + correção de escopo
+1bb851d docs(dev): registra o ambiente local em uso (Postgres via npm)
+1f3abb3 chore(dev): fixa o servidor de desenvolvimento na porta 3100
+b4ea095 chore(dev): ambiente de desenvolvimento com banco vazio
+ad11117 docs: documentação completa do sistema (referência única)
+134efca Pacote go-live da auditoria 13/08: integridade de pagamento/cobrança e permissões
+6a4c60e Auditoria completa: código morto removido, duplicações unificadas, perf e layout
+ec413e6 Renovação: modalidade MRR/TCV no pop-up com a mesma lógica do cadastro
+78dbb99 Correções da revisão adversarial: dupla cobrança, painel de renovações e Kanban
+07cca65 Contas a Pagar + limpeza de redundâncias e atalhos de renovação
+7d043f6 Upsell: funil Kanban, oportunidade pela ficha do cliente e venda → recebimentos
+ffa3e7a Renovações: fluxo completo, histórico auditável e módulo dedicado no CRM
+c6a5994 Gestão do Mês: Resultado = esperado − despesas e seção Recebimentos do Mês
+27f50de chore: redeploy — Vercel não capturou o push da F5 (0c76a01)
+0c76a01 reorg(F5): carteira com as colunas da planilha + documentação
+a9e16af reorg(F4): Painel Anual — a planilha anual do dono em /projecoes
+1b7d51f reorg(F3): Gestão do Mês — a aba mensal da planilha numa página só
+65162dc reorg(F2): um só "PAGO" — pagamento real em 1 clique com Desfazer
+d56c145 reorg(F1): língua de status da planilha, MonthNav único e menu em seções
+b516a73 ci: destravar o workflow e deixar o deploy só com a Vercel
+e7f42e5 Responsivo: grades de métricas quebram em telas estreitas
+3cc6063 UI: sidebar em ordem fixa, cabeçalho da lista de clientes fixo e layout mais denso
+24f744c feat(rotina): rotina diária personalizada pelas permissões do usuário
+ebbadcf feat(clientes): responsável comercial vinculado a colaborador (Employee)
+5f49d27 feat(contratos): IA pré-preenche metadados do modelo + campos por tipo
+e571f21 feat(contratos): formulário público de contratos — link por modelo (/f/token)
+82982b0 feat(despesas): navegação por mês + categoria no cadastro
+233bf16 feat(recebimentos): incluir cliente no mês de verdade + histórico retroativo
+33924db security(web): rate limit de login por IP + CSP + HSTS
+6d4e614 security(db+auth): RLS em todas as tabelas + bloqueio de força bruta no login
+166d372 perf(usuarios): criar/editar usuário com menos idas ao banco
+d85b6f6 feat(rbac): enforcement de permissões em todas as server actions

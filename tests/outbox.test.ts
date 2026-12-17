@@ -20,10 +20,11 @@ beforeAll(async () => {
   workspaceId = ws.id;
 });
 afterAll(async () => {
-  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({ where: { workspaceId } }));
+  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({}));
 });
 beforeEach(async () => {
-  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({ where: { workspaceId } }));
+  // Worker global: limpar a fila sintética inteira evita consumir eventos de outra suíte.
+  await runWithoutScope(async () => prisma.outboxEvent.deleteMany({}));
 });
 
 const evento = (over: Partial<Parameters<typeof publish>[1]> = {}) => ({

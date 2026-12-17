@@ -41,7 +41,7 @@ export const ExpenseInputSchema = z.object({
   description: z.string().trim().min(1, "Informe o nome da despesa."),
   notes: z.string().trim().nullable(), // "descrição" detalhada
   amount: z.number().positive("Informe o valor da despesa."),
-  dueDate: z.date({ invalid_type_error: "Informe o vencimento." }),
+  dueDate: z.date({ error: "Informe o vencimento." }),
   recurrence: z.enum(RECURRENCES).default("NONE"),
   recurrenceInterval: z.number().int().min(1).max(24).nullable(), // CUSTOM (meses)
   status: z.enum(STATUS).default("pendente"),

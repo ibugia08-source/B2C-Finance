@@ -694,6 +694,7 @@ const W = {
   apiConfirmar: "API: confirmar ação",
   apiCancelar: "API: cancelar ação",
   resultadoAcao: "Resultado da ação",
+  seguirLote: "Há outro pagamento pedido?",
   respostaBotao: "Resposta do botão",
   responderBotao: "Telegram: responder ao botão",
   editar: "Atualizar a prévia?",
@@ -793,6 +794,14 @@ const AJUDA = [
   'Comandos: /start · /help · /status',
 ].join('\\n');
 const RESPOSTA_A_ACAO = /^\\s*(?:sim|s|confirmo|confirmar|confirma|ok|pode|pode sim|n[aã]o|cancela|cancelar|cancelo)\\s*[,.:;!-]?\\s*(?:\\d{4})?\\s*[.!]*\\s*$/i;
+// Um pedido de dois pagamentos continua após a primeira confirmação. Guarde
+// apenas os nomes escritos pela pessoa; nenhuma segunda ação é proposta aqui.
+const lotes = $getWorkflowStaticData('global');
+lotes.telegramLotesPagamento = lotes.telegramLotesPagamento || {};
+const agoraLote = Date.now();
+for (const [k, v] of Object.entries(lotes.telegramLotesPagamento)) {
+  if (!v || v.expiresAt < agoraLote) delete lotes.telegramLotesPagamento[k];
+}
 return $input.all().map((item) => {
   const m = item.json;
   const responder = (texto) => ({ json: { ...m, rota: 'responder', texto } });
@@ -831,6 +840,13 @@ return $input.all().map((item) => {
   if (m.comando === 'desconhecido') return responder('Comando não reconhecido. Mande /help para ver o que eu faço.');
   if (m.tipo !== 'text' || !m.text.trim()) return responder('Por enquanto eu entendo só mensagens de texto. Pode escrever o seu pedido?');
   if (RESPOSTA_A_ACAO.test(m.text)) return { json: { ...m, rota: 'resposta_em_texto' } };
+  const textoLote = m.text.trim();
+  const nomesLote = /\\bclientes?\\s+(.{3,160}?)\\s+(?:pagaram|realizaram|efetuaram|quitaram)\\b/i.exec(textoLote)
+    || /\\bpagamentos?\\s+(?:de|dos|das|para)\\s+(.{3,160}?)\\s*(?:[.!?]|$)/i.exec(textoLote);
+  const nomes = nomesLote ? nomesLote[1].split(/\\s+e\\s+/i).map((s) => s.trim()).filter(Boolean) : [];
+  if (nomes.length === 2 && m.identityId) {
+    lotes.telegramLotesPagamento[m.identityId] = { names: nomes, chatId: m.chatId, expiresAt: agoraLote + 30 * 60_000, actionId: null };
+  }
   ${JS_CLASSIFICAR_INADIMPLENCIA}
   ${JS_CLASSIFICAR_RECEBIDOS_HOJE}
   return { json: { ...m, rota: 'agente' } };
@@ -916,6 +932,7 @@ export const JS_RESULTADO_ACAO = `// ETAPA 7a — Resultado da confirmação/can
 // (resultado REAL da execução), nunca da IA. A prévia é editada com ele.
 ${JS_HTML}
 const ref = $('${W.decidirBotao}');
+const lotes = $getWorkflowStaticData('global').telegramLotesPagamento || {};
 return $input.all().map((item, i) => {
   const b = (ref.itemMatching ? ref.itemMatching(i) : ref.all()[i]).json;
   const r = item.json || {};
@@ -928,10 +945,25 @@ return $input.all().map((item, i) => {
       : (r.error && r.error.message) || 'Não consegui concluir agora. Confira no B2C Finance antes de pedir de novo.';
   }
   const curto = resultado.replace(/[*_]/g, '').slice(0, 190);
+  let proximoPagamento = null;
+  const lote = lotes[b.identityId];
+  if (lote && lote.actionId === b.actionId && lote.chatId === b.chatId) {
+    delete lotes[b.identityId];
+    if (b.decisao === 'confirmar' && r.success === true && r.data?.status === 'EXECUTED' && r.data?.operation === 'payments.register') {
+      const nomeFeito = String(r.data.summary?.label || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+      const restantes = lote.names.filter((nome) => {
+        const n = nome.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+        return !nomeFeito || (!nomeFeito.includes(n) && !n.includes(nomeFeito));
+      });
+      if (restantes.length === 1) proximoPagamento = 'Você também pediu o pagamento de ' + restantes[0] + '. Ainda deseja registrá-lo? Se sim, informe a data do pagamento. Vou mostrar uma nova prévia para sua confirmação.';
+      else proximoPagamento = 'Você também pediu outro pagamento. Ainda deseja registrá-lo? Se sim, informe o cliente e a data. Vou mostrar uma nova prévia para sua confirmação.';
+    }
+  }
   return {
     json: {
       callbackQueryId: b.callbackQueryId, chatId: b.chatId, callbackMessageId: b.callbackMessageId,
       toast: curto, editar: true, text: html((b.preview ? b.preview + '\\n\\n' : '') + resultado),
+      proximoPagamento, output: proximoPagamento,
     },
   };
 });`;
@@ -942,7 +974,7 @@ return $input.all().map((item, i) => {
   const ctx = (ctxs[i] || ctxs[0] || {}).json || {};
   return {
     json: {
-      chatId: ctx.chatId, identityId: ctx.identityId, messageId: ctx.messageId,
+      chatId: ctx.chatId, identityId: ctx.identityId, messageId: ctx.messageId, pedido: ctx.text,
       output: typeof item.json.output === 'string' ? item.json.output : null,
     },
   };
@@ -958,15 +990,26 @@ return $input.all().map((item, i) => {
   const r = item.json || {};
   const proposta = r.success === true && Array.isArray(r.data) ? r.data.find((a) => a.status === 'PENDING') : null;
   if (proposta && (proposta.message || proposta.preview)) {
+    const lotes = $getWorkflowStaticData('global').telegramLotesPagamento || {};
+    const lote = lotes[ctx.identityId];
+    const pedido = String(ctx.pedido || '').toLowerCase();
+    const respostaCurtaDoLote = pedido.length < 100 && !/\\b(?:cliente|pagou|pagaram)\\b/i.test(pedido)
+      && /\\b(?:hoje|ontem|anteontem|integral|padr[aã]o)\\b|\\b\\d{1,2}\\/\\d{1,2}(?:\\/\\d{4})?\\b/i.test(pedido);
+    const mencionaLote = lote && (/\\b(?:ambos|deles|dos dois|das duas)\\b/i.test(pedido) || lote.names.some((nome) => pedido.includes(nome.toLowerCase())) || respostaCurtaDoLote);
+    if (proposta.operation === 'payments.register' && mencionaLote && lote.chatId === ctx.chatId && lote.expiresAt > Date.now()) lote.actionId = proposta.actionId;
     return { json: { comPrevia: true, chatId: ctx.chatId, actionId: proposta.actionId, text: html(proposta.message || proposta.preview) } };
   }
   // A IA pode afirmar que criou uma prévia sem ter chamado a API. Sem ação
   // PENDING oficial, nunca entregue uma afirmação de que há botões ou ação.
   const saida = typeof ctx.output === 'string' ? ctx.output : '';
   const afirmaPrevia = /(?:preparei|pronta|criada|dispon[ií]vel|segue|enviei).{0,100}(?:pr[eé]via|confirma[cç][aã]o|bot[oõ]es)|(?:pr[eé]via|confirma[cç][aã]o).{0,100}(?:abaixo|acima|bot[oõ]es)/i.test(saida);
-  const afirmaEscrita = /\b(?:executei|cadastrei|registrei|gravei|atualizei|conclu[ií]|j[aá] fiz|foi feito)\b/i.test(saida);
+  // Inclui o caso real "Deseja registrar esses pagamentos? Toque em
+  // Confirmar ou Cancelar": a IA pode redigir um convite sem chamar a
+  // ferramenta. Sem ação PENDING, não existe botão que o usuário possa tocar.
+  const instrucaoBotao = /(?:toque|clique|pressione|aperte|selecione|use|escolha|confirme|cancele).{0,100}(?:confirmar|cancelar|bot[aã]o|pr[eé]via)|\\bconfirmar\\b.{0,40}\\bcancelar\\b/i.test(saida);
+  const afirmaEscrita = /\\b(?:executei|cadastrei|registrei|gravei|atualizei|conclu[ií]|j[aá] fiz|foi feito)\\b/i.test(saida);
   const erroConsulta = r.success !== true || !Array.isArray(r.data);
-  return { json: { comPrevia: false, chatId: ctx.chatId, output: erroConsulta || afirmaPrevia || afirmaEscrita ? 'Não consegui preparar ou verificar a prévia desta ação. Nada foi alterado. Refaça o pedido; se persistir, confira no B2C Finance.' : saida } };
+  return { json: { comPrevia: false, chatId: ctx.chatId, output: erroConsulta || afirmaPrevia || instrucaoBotao || afirmaEscrita ? 'Não consegui criar ou verificar uma prévia para este pedido. Nada foi alterado. Se pediu mais de uma ação, envie uma por vez; caso contrário, repita o pedido.' : saida } };
 });`;
 
 const enviarPrevia = (nome, pos) => ({
@@ -1099,6 +1142,8 @@ const ligacoes = [
   conecta(W.apiConfirmar, W.resultadoAcao),
   conecta(W.apiCancelar, W.resultadoAcao),
   conecta(W.resultadoAcao, W.respostaBotao),
+  conecta(W.resultadoAcao, W.seguirLote),
+  conecta(W.seguirLote, W.formatar, 0),
   conecta(W.respostaBotao, W.responderBotao),
   conecta(W.respostaBotao, W.editar),
   conecta(W.editar, W.editarPrevia, 0),
@@ -1194,6 +1239,7 @@ const agenteEscrita = {
       jsonBody: "={{ JSON.stringify({ messageId: String($json.updateId) }) }}",
     }),
     code(W.resultadoAcao, JS_RESULTADO_ACAO, [3060, -420], "Texto do resultado real (da API)."),
+    se(W.seguirLote, "={{ !!$json.proximoPagamento }}", [3260, -80], "Somente depois de um pagamento confirmado do primeiro cliente do pedido duplo."),
     code(W.respostaBotao, "// Ponto único de saída dos botões: aviso curto + (se for o caso) edição da prévia.\nreturn $input.all();", [3260, -300], "Junta os caminhos do botão."),
     responderBotao(W.responderBotao, [3480, -400]),
     se(W.editar, "={{ $json.editar === true && !!$json.callbackMessageId }}", [3480, -200], "Há prévia para atualizar?"),

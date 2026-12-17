@@ -1,5 +1,7 @@
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
+import { isStructuralToken } from "./blocks";
+import { openDocx } from "./ooxml";
 
 /**
  * Motor de modelos de contrato DOCX.
@@ -18,12 +20,20 @@ import Docxtemplater from "docxtemplater";
 
 export type TemplateVariableType =
   | "text"
+  | "long_text"
   | "date"
   | "number"
   | "money"
+  | "percent"
   | "email"
   | "phone"
-  | "document";
+  | "document"
+  | "postal_code"
+  | "choice";
+
+export const TEMPLATE_VARIABLE_TYPES: TemplateVariableType[] = [
+  "text", "long_text", "date", "number", "money", "percent", "email", "phone", "document", "postal_code", "choice",
+];
 
 export type TemplateVariable = {
   /** Token exatamente como está no DOCX, ex.: "{{Nome da empresa}}" */
@@ -38,6 +48,16 @@ export type TemplateVariable = {
   required: boolean;
   /** Campo de origem para pré-preenchimento, ex.: "client.name" */
   clientField: string | null;
+  /** type=document: qual documento (Etapa 4). */
+  documentKind?: "cpf" | "cnpj" | "any";
+  /** type=choice: opções permitidas. */
+  options?: string[];
+  /**
+   * TEXTO FIXO DO MODELO (25/10/2026): valor definido na VERSÃO do modelo (ex.: o texto exato do foro daquele
+   * modelo — nenhuma comarca é sugerida pelo sistema). Vale igual para todo contrato gerado com esta versão; não é pedido no preenchimento nem
+   * aceito da ficha, do Forms, do cliente, de parâmetros ou da IA. Vazio/ausente = variável livre.
+   */
+  fixedValue?: string | null;
 };
 
 const VARIABLE_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -63,9 +83,16 @@ export function humanizeKey(raw: string): string {
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 
-/** Mapeamento inicial chave normalizada → campo do cliente/contrato. */
+/**
+ * Mapeamento inicial chave normalizada → campo canônico
+ * (catálogo em lib/contracts/fields). Empresa, representante e ficha
+ * comercial são famílias distintas: `{{CPF}}` é do REPRESENTANTE (nunca o
+ * documento da empresa) e `{{Data de assinatura}}` não é o início da
+ * prestação. Modelos já gravados com o mapeamento antigo são corrigidos na
+ * leitura por `effectiveField`.
+ */
 const CLIENT_FIELD_MAP: Record<string, string> = {
-  // Cliente
+  // Empresa
   nome_da_empresa: "client.name",
   nome_do_cliente: "client.name",
   nome_cliente: "client.name",
@@ -77,7 +104,6 @@ const CLIENT_FIELD_MAP: Record<string, string> = {
   cnpj: "client.document",
   cnpj_da_empresa: "client.document",
   cnpj_do_contratante: "client.document",
-  cpf: "client.document",
   cpf_cnpj: "client.document",
   documento: "client.document",
   email: "client.email",
@@ -89,30 +115,50 @@ const CLIENT_FIELD_MAP: Record<string, string> = {
   cidade: "client.city",
   estado: "client.state",
   uf: "client.state",
+  cep: "client.postalCode",
   segmento: "client.segment",
   endereco: "client.address",
   endereco_da_empresa: "client.address",
   endereco_do_contratante: "client.address",
   endereco_completo: "client.address",
-  representante_legal: "client.legalRepresentative",
-  nome_do_representante_legal: "client.legalRepresentative",
-  nome_do_representante_legal_da_empresa: "client.legalRepresentative",
-  nome_do_representante_legal_da_empresa_dono: "client.legalRepresentative",
-  nome_do_responsavel: "client.legalRepresentative",
-  // Contrato
+  // Representante (pessoa que assina)
+  representante_legal: "representative.name",
+  nome_do_representante: "representative.name",
+  nome_do_representante_legal: "representative.name",
+  nome_do_representante_legal_da_empresa: "representative.name",
+  nome_do_representante_legal_da_empresa_dono: "representative.name",
+  nome_do_responsavel: "representative.name",
+  cpf: "representative.cpf",
+  cpf_do_representante: "representative.cpf",
+  cpf_do_representante_legal: "representative.cpf",
+  cpf_do_responsavel: "representative.cpf",
+  email_do_representante: "representative.email",
+  cargo_do_representante: "representative.role",
+  // Ficha comercial
+  data_de_assinatura: "contract.signatureDate",
+  data_da_assinatura: "contract.signatureDate",
   data_de_inicio: "contract.startDate",
   data_inicio: "contract.startDate",
   inicio_do_contrato: "contract.startDate",
-  data_de_assinatura: "contract.startDate",
+  data_de_termino: "contract.endDate",
+  data_termino: "contract.endDate",
+  data_de_fim: "contract.endDate",
+  data_fim: "contract.endDate",
+  termino_do_contrato: "contract.endDate",
   dia_de_vencimento: "contract.dueDay",
   dia_do_vencimento: "contract.dueDay",
   dia_vencimento: "contract.dueDay",
   vencimento: "contract.dueDay",
+  primeiro_vencimento: "contract.firstDueDate",
+  data_do_primeiro_vencimento: "contract.firstDueDate",
   valor_mensal: "contract.monthlyAmount",
   mensalidade: "contract.monthlyAmount",
   valor_total: "contract.totalAmount",
   valor_do_contrato: "contract.totalAmount",
   valor_total_do_contrato: "contract.totalAmount",
+  quantidade_de_parcelas: "contract.installmentCount",
+  numero_de_parcelas: "contract.installmentCount",
+  valor_da_parcela: "contract.installmentAmount",
   prazo: "contract.durationMonths",
   prazo_em_meses: "contract.durationMonths",
   duracao_em_meses: "contract.durationMonths",
@@ -125,6 +171,8 @@ function inferType(key: string): TemplateVariableType {
   if (/email|e_mail/.test(key)) return "email";
   if (/telefone|celular|whatsapp/.test(key)) return "phone";
   if (/cnpj|cpf|documento/.test(key)) return "document";
+  if (/(^|_)cep(_|$)/.test(key)) return "postal_code";
+  if (/percentual|porcentagem|(^|_)taxa(_|$)/.test(key)) return "percent";
   if (/prazo|meses|quantidade|numero/.test(key)) return "number";
   return "text";
 }
@@ -149,14 +197,16 @@ function buildVariable(originalToken: string, rawName: string): TemplateVariable
       clientField: "contract.dueDay",
     };
   }
+  const type = inferType(key);
   return {
     originalToken,
     rawName,
     key,
     label: humanizeKey(rawName.includes("_") ? key : rawName),
-    type: inferType(key),
+    type,
     required: true,
     clientField: CLIENT_FIELD_MAP[key] ?? null,
+    ...(type === "document" ? { documentKind: /cpf/.test(key) && !/cnpj/.test(key) ? ("cpf" as const) : /cnpj/.test(key) && !/cpf/.test(key) ? ("cnpj" as const) : ("any" as const) } : {}),
   };
 }
 
@@ -205,7 +255,8 @@ export function extractTemplateVariables(buffer: Buffer): ExtractionResult {
       const text = decodeXmlEntities(para);
       for (const m of text.matchAll(VARIABLE_RE)) {
         const rawName = m[1].trim();
-        if (!rawName || seen.has(rawName)) continue;
+        // Marcas de cláusula ({{#bloco:x}}, {{n:x}}, {{ref:x}}) não são dados.
+        if (!rawName || seen.has(rawName) || isStructuralToken(rawName)) continue;
         seen.set(rawName, buildVariable(`{{${rawName}}}`, rawName));
       }
       // Sem as duplas, procura possíveis variáveis antigas de uma chave (só alerta).
@@ -222,7 +273,9 @@ export function extractTemplateVariables(buffer: Buffer): ExtractionResult {
     if (isUnclearVariable(v.rawName)) {
       warnings.push(
         `A variável "${v.originalToken}" foi identificada, mas seu nome não é descritivo. ` +
-          `Recomendamos mapear esse campo como "${v.label}" ou ajustar o modelo para "{{${v.label}}}".`
+          `Recomendamos mapear esse campo como "${v.label}" ou ajustar o modelo para "{{${v.label}}}".` +
+          // Só o que está entre {{ }} é substituído: número fixo do contrato não leva chaves.
+          (/^\d+$/.test(v.rawName.trim()) ? ` Se "${v.rawName.trim()}" for texto fixo do contrato, retire as chaves no DOCX.` : "")
       );
     }
   }
@@ -241,12 +294,8 @@ export function extractTemplateVariables(buffer: Buffer): ExtractionResult {
  * linha — usado pela análise de metadados com IA no upload do modelo.
  */
 export function getDocxText(buffer: Buffer): string {
-  let zip: PizZip;
-  try {
-    zip = new PizZip(buffer);
-  } catch {
-    throw new Error("Arquivo inválido — envie um .docx (Word) válido.");
-  }
+  // Metadados também são uma entrada de upload: limite a expansão antes de ler XML.
+  const zip = openDocx(buffer);
   const chunks: string[] = [];
   for (const name of Object.keys(zip.files)) {
     if (!DOC_PARTS_RE.test(name)) continue;
@@ -263,15 +312,22 @@ export function getDocxText(buffer: Buffer): string {
  * Gera um novo DOCX preenchendo as variáveis, sem tocar no modelo
  * original. `values` é indexado pelo rawName exato da variável.
  */
-export function fillTemplate(buffer: Buffer, values: Record<string, string>): Buffer {
+export function fillTemplate(buffer: Buffer, values: Record<string, string | boolean>): Buffer {
   const zip = new PizZip(buffer);
   const doc = new Docxtemplater(zip, {
     delimiters: { start: "{{", end: "}}" },
+    // Seção ({{#bloco:x}}…{{/bloco:x}}) com marcas em parágrafos próprios
+    // remove os parágrafos inteiros — layout e estilos do resto ficam intactos.
     paragraphLoop: true,
     linebreaks: true,
     // Chave exata: aceita espaço, acento, ç, parênteses — sem split por ".".
+    // Chave ausente → undefined, para o docxtemplater procurar no escopo de
+    // fora (dentro de um bloco ligado o escopo interno é `true`).
     parser: (tag: string) => ({
-      get: (scope: Record<string, unknown>) => scope?.[tag.trim()] ?? "",
+      get: (scope: unknown) => {
+        const k = tag.trim();
+        return scope && typeof scope === "object" && k in (scope as object) ? (scope as Record<string, unknown>)[k] : undefined;
+      },
     }),
     nullGetter: () => "",
   });

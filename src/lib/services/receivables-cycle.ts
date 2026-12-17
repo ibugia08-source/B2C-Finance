@@ -74,6 +74,7 @@ export async function ensureMonthlyBillings(
     }),
     prisma.billing.findMany({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         revenueType: "MRR",
         competenceMonth: month,
         competenceYear: year,
@@ -170,6 +171,7 @@ export async function ensureClientBillingForMonth(
   // Cobrança viva na competência? Reusa.
   const existing = await prisma.billing.findFirst({
     where: {
+      isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
       clientId: client.id,
       competenceMonth: month,
       competenceYear: year,
@@ -192,11 +194,14 @@ export async function ensureClientBillingForMonth(
   // Removido do mês? Restaura o marcador em vez de duplicar.
   const canceledMarker = await prisma.billing.findFirst({
     where: {
+      isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
       clientId: client.id,
       competenceMonth: month,
       competenceYear: year,
       revenueType,
       status: "CANCELED",
+      // Parcela cancelada de contrato assinado não vira mensalidade do ciclo.
+      contractObligationKey: null,
     },
     select: { id: true },
   });

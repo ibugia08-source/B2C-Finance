@@ -5,6 +5,7 @@ import { CLIENT_STATUSES } from "./v1/common";
 import { RECEIVABLE_STATUSES } from "./v1/receivables";
 import { EXPENSE_STATUSES } from "./v1/expenses";
 import { UPSELL_STATUSES } from "./v1/upsells";
+import { AI_KINDS, ALLOWED_MODELS, LEASE_SECONDS, OPERATION_KINDS, PROTOCOL_VERSION } from "@/lib/contract-automation/catalog";
 
 /**
  * ESPECIFICAÇÃO OPENAPI 3.1 DA API V1 (28/09/2026) — fonte única.
@@ -128,6 +129,8 @@ const SCHEMAS: Record<string, Obj> = {
               "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "unprocessable",
               "duplicate", "possible_duplicate", "invalid_state", "competence_closed", "retroactive_requires_confirmation",
               "identity_not_found", "invalid_identity", "user_forbidden", "agency_scope_not_supported",
+              "protocol_unsupported", "lease_conflict", "lease_expired", "stale_version", "channel_mismatch",
+              "context_mismatch", "context_too_large", "result_conflict",
             ],
           }),
           message: str("Mensagem em português para humanos."),
@@ -790,8 +793,9 @@ const EX_CLIENTE = {
 const PATHS: Record<string, Obj> = {
   "/health": op({
     id: "getHealth", tag: "Sistema", summary: "Saúde da API e da credencial", scope: null,
-    ok: sucesso(obj({ status: { const: "ok" }, apiVersion: { const: "v1" }, database: str() }), {
-      exemplo: { status: "ok", apiVersion: "v1", database: "ok" },
+    description: "`environment` é o ambiente EFETIVO (local | staging | production): homologação só aparece com a configuração explícita dos recursos autorizados.",
+    ok: sucesso(obj({ status: { const: "ok" }, apiVersion: { const: "v1" }, database: str(), environment: { enum: ["local", "staging", "production"] } }), {
+      exemplo: { status: "ok", apiVersion: "v1", database: "ok", environment: "production" },
     }),
   }),
   "/me": op({
@@ -1335,6 +1339,144 @@ PATHS["/agent/pending-actions/{id}/cancel"] = acaoOp({
   ok: sucesso(ref("PendingAction")),
 });
 
+// ---------------------------------------------------------------------------
+// Automação de contratos (Etapa 2) — docs/contracts/03-CONTRATO-DE-INTEGRACAO.md
+// ---------------------------------------------------------------------------
+
+const P_TAREFA = [{ name: "id", in: "path", required: true, description: "Id da tarefa reservada.", schema: str(undefined, { pattern: "^[A-Za-z0-9_-]{1,128}$" }) }];
+const LEASE_TOKEN = str("Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.", { minLength: 16, maxLength: 200 });
+const PROTOCOLO = { const: PROTOCOL_VERSION, description: "Versão do protocolo Finance ↔ n8n." };
+const ESTADOS_EXECUCAO = ["COMPLETED", "WAITING_EXTERNAL", "NEEDS_RECONCILIATION", "RETRY_SCHEDULED", "NEEDS_ATTENTION"];
+
+const caOp = (o: { id: string; summary: string; description: string; scope: string | null; params?: Obj[]; body: { schema: Obj; example: unknown }; ok: Obj }) => ({
+  post: {
+    operationId: o.id,
+    tags: ["Automação de contratos"],
+    summary: o.summary,
+    description:
+      o.description +
+      `\n\n${o.scope ? `**Scope obrigatório:** \`${o.scope}\`.` : "**Scope pelo canal** (ver acima)."} **Idempotency-Key obrigatória.** Sem \`X-B2C-Identity\`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.`,
+    security: [{ bearerAuth: o.scope ? [o.scope] : [] }],
+    "x-required-scope": o.scope,
+    parameters: [refParam("IdempotencyKey"), refParam("RequestId"), refParam("Source"), ...(o.params ?? [])],
+    requestBody: { required: true, content: { "application/json": { schema: o.body.schema, example: o.body.example } } },
+    responses: {
+      "200": o.ok,
+      "400": refResp("BadRequest"),
+      "401": refResp("Unauthorized"),
+      "403": refResp("Forbidden"),
+      "404": refResp("NotFound"),
+      "409": {
+        description:
+          "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+        content: { "application/json": { schema: ref("Error") } },
+      },
+      "422": refResp("Unprocessable"),
+      "429": refResp("RateLimited"),
+      "500": refResp("InternalError"),
+    },
+  },
+});
+
+const TAREFA_RESERVADA = obj({
+  id: str(undefined, { pattern: "^[A-Za-z0-9_-]{1,128}$" }),
+  channel: str(undefined, { enum: ["AI", "OPERATION"] }),
+  kind: str("Perfil de IA ou operação do catálogo fechado.", { enum: [...AI_KINDS, ...OPERATION_KINDS] }),
+  caseId: nulo(str()),
+  versionId: nulo(str()),
+  leaseToken: LEASE_TOKEN,
+  leaseExpiresAt: str(undefined, { format: "date-time" }),
+  attempt: int(undefined, { minimum: 1 }),
+});
+
+PATHS["/contract-automation/tick"] = caOp({
+  id: "contractAutomationTick",
+  summary: "Agenda: recuperar tarefas vencidas e liberar etapas",
+  description:
+    "Curto. Recupera leases vencidos (operação externa em voo vira NEEDS_RECONCILIATION — nunca repetição cega), encerra tarefas de versão substituída e, se a automação estiver LIGADA no workspace (feature flag `contract_automation`, padrão desligada), transforma fatos da outbox em tarefas. Não chama IA, não envia mensagem, não faz polling de provedor.",
+  scope: "contract_automation.tick",
+  body: { schema: obj({ protocolVersion: PROTOCOLO, executionId: str() }, ["protocolVersion", "executionId"], { additionalProperties: false }), example: { protocolVersion: "1", executionId: "4821" } },
+  ok: sucesso(obj({ enqueued: int(), recovered: int(), pausedConnections: int(), stale: int(), automationEnabled: bool() })),
+});
+PATHS["/contract-automation/tasks/claim"] = caOp({
+  id: "contractAutomationClaim",
+  summary: "Reservar uma tarefa (ou nenhuma)",
+  description:
+    "Canal `AI` exige `contract_automation.claim_ai`; `OPERATION` exige `contract_automation.claim_operation`. Atômico: dois workers nunca recebem a mesma tarefa. A mesma Idempotency-Key (workflow+execução+canal) devolve a MESMA reserva — nunca outra tarefa. `data.task = null` quando não há trabalho.",
+  scope: null,
+  body: {
+    schema: obj(
+      { protocolVersion: PROTOCOLO, channel: str(undefined, { enum: ["AI", "OPERATION"] }), executionId: str(), leaseSeconds: int(undefined, { minimum: LEASE_SECONDS.min, maximum: LEASE_SECONDS.max }) },
+      ["protocolVersion", "channel", "executionId", "leaseSeconds"],
+      { additionalProperties: false }
+    ),
+    example: { protocolVersion: "1", channel: "AI", executionId: "4821", leaseSeconds: 600 },
+  },
+  ok: sucesso(obj({ task: { oneOf: [TAREFA_RESERVADA, { type: "null" }] } })),
+});
+PATHS["/contract-automation/tasks/{id}/ai-context"] = caOp({
+  id: "contractAutomationAiContext",
+  summary: "Pacote autorizado para a Responses API",
+  description:
+    `O backend monta o pedido inteiro: modelo da lista permitida (${ALLOWED_MODELS.join(", ")}), prompt versionado do perfil, fontes delimitadas com dados pessoais mascarados e o schema estrito como objeto; \`store: false\`, sem ferramentas. Acima de 200.000 caracteres → 422 \`context_too_large\` (nunca truncamento silencioso).`,
+  scope: "contract_automation.ai_context",
+  params: P_TAREFA,
+  body: { schema: obj({ protocolVersion: PROTOCOLO, leaseToken: LEASE_TOKEN }, ["protocolVersion", "leaseToken"], { additionalProperties: false }), example: { protocolVersion: "1", leaseToken: "lt_…" } },
+  ok: sucesso(obj({ contextHash: str(), promptVersion: str(), versionId: nulo(str()), request: obj({}, [], { additionalProperties: true, description: "Corpo pronto para POST https://api.openai.com/v1/responses." }) })),
+});
+PATHS["/contract-automation/tasks/{id}/ai-result"] = caOp({
+  id: "contractAutomationAiResult",
+  summary: "Devolver o resultado do agente",
+  description:
+    "Valida lease, `contextHash`, versão, schema inteiro, perfil, fontes e citações literais, caminhos de campo e `beforeValue`. Saída inválida → nova tentativa limitada ou fila de atenção; recusa/incompleta → nunca sucesso. Versão substituída → 409 `stale_version` (custo registrado, versão atual intocada). `readyForHumanReview` nunca é aprovação.",
+  scope: "contract_automation.ai_result",
+  params: P_TAREFA,
+  body: {
+    schema: obj(
+      {
+        leaseToken: LEASE_TOKEN,
+        contextHash: str(undefined, { pattern: "^[a-f0-9]{64}$" }),
+        responseId: nulo(str()),
+        providerStatus: str(undefined, { enum: ["completed", "failed", "incomplete", "refused"] }),
+        output: { oneOf: [{ type: "object" }, { type: "null" }] },
+        usage: { oneOf: [{ type: "object" }, { type: "null" }] },
+        failureCode: nulo(str()),
+      },
+      ["leaseToken", "contextHash", "responseId", "providerStatus", "output", "usage", "failureCode"],
+      { additionalProperties: false }
+    ),
+    example: { leaseToken: "lt_…", contextHash: "…", responseId: "resp_123", providerStatus: "completed", output: {}, usage: null, failureCode: null },
+  },
+  ok: sucesso(obj({ taskState: str(undefined, { enum: ["COMPLETED", "RETRY_SCHEDULED", "NEEDS_ATTENTION", "STALE"] }), caseId: nulo(str()), nextStep: nulo(str()) })),
+});
+PATHS["/contract-automation/tasks/{id}/execute"] = caOp({
+  id: "contractAutomationExecute",
+  summary: "Executar o passo reservado",
+  description:
+    "Executa só o `kind` gravado na tarefa, um passo externo com checkpoint (ContractProviderOperation). Timeout ambíguo → NEEDS_RECONCILIATION, sem repetição automática — exceto `forms_sync_page`, `drive_ensure_folder` e `drive_archive_artifact` (Google, Etapa 3), que conferem o efeito no Google pelo ID pré-alocado/deduplicação antes de escrever e por isso voltam para `RETRY_SCHEDULED` (com limite). Operações de assinatura conferem a autorização humana vigente em cada passo (inválida → `NEEDS_ATTENTION`/`APPROVAL_REQUIRED`). Todos os kinds têm adaptador (Etapas 3–8); `finance_link_schedule` só prepara a proposta de conciliação. A resposta traz `environment` (local | staging | production) para o workflow travar se falar com o ambiente errado.",
+  scope: "contract_automation.execute_operation",
+  params: P_TAREFA,
+  body: { schema: obj({ protocolVersion: PROTOCOLO, leaseToken: LEASE_TOKEN }, ["protocolVersion", "leaseToken"], { additionalProperties: false }), example: { protocolVersion: "1", leaseToken: "lt_…" } },
+  ok: sucesso(obj({ taskState: str(undefined, { enum: ESTADOS_EXECUCAO }), caseId: nulo(str()) })),
+});
+
+PATHS["/contract-automation/alerts"] = caOp({
+  id: "contractAutomationAlert",
+  summary: "Registrar alerta interno de falha do workflow",
+  description:
+    "Acionado pelo workflow de erro do n8n (Etapa 9A). Só códigos — workflow, nó, código do erro, status HTTP e ambiente declarado; nenhum texto livre, payload, documento, CPF ou token. Registrado na trilha de atividades da API. Responde se o ambiente declarado bate com o do Finance.",
+  scope: "contract_automation.alert",
+  body: {
+    schema: obj(
+      { protocolVersion: PROTOCOLO, executionId: str(), workflow: str(undefined, { enum: ["agenda", "agentes", "operacoes"] }), node: str(), errorCode: str(), httpStatus: nulo(str()), environment: str(undefined, { enum: ["homologacao", "producao"] }) },
+      ["protocolVersion", "executionId", "workflow", "node", "errorCode", "httpStatus", "environment"],
+      { additionalProperties: false }
+    ),
+    example: { protocolVersion: "1", executionId: "123", workflow: "operacoes", node: "Executar passo idempotente no Finance", errorCode: "HTTP_409", httpStatus: 409, environment: "homologacao" },
+  },
+  ok: sucesso(obj({ recorded: str(), environment: str(), environmentMatches: str() })),
+});
+
 const DESCRICAO = `API oficial do B2C Finance para integrações (n8n, agente de WhatsApp).
 
 ## Versionamento
@@ -1361,6 +1503,9 @@ Para agir em nome de uma pessoa (ex.: quem mandou a mensagem no WhatsApp), a int
 
 ## Ações do agente com confirmação
 O agente (Telegram ou WhatsApp) não escreve direto: propõe em \`POST /agent/pending-actions\` (a API monta a prévia a partir do estado atual e guarda a ação), o usuário confirma — "SIM <código>" no WhatsApp, botão Confirmar no Telegram — e a integração chama \`POST /agent/pending-actions/{id}/confirm\` com \`Idempotency-Key: wa:<messageId>:<actionId>\` ou \`telegram:<update_id>:<actionId>\`. A execução usa a rota de escrita oficial, com o RBAC do usuário. Exclusão física, reabertura de competência, permissões, usuários e plano de contas são BLOQUEADOS para o agente.
+
+## Automação de contratos (n8n)
+\`/contract-automation/*\` é a fila que os workflows de contratos consomem: o Finance guarda tarefas, versões e decisões; o n8n reserva uma tarefa por execução e devolve o resultado. Reserva com prazo e token opaco (fencing), idempotência por chave e por operação de negócio, resultado ambíguo vira conciliação. Nenhum scope de automação aprova, envia ou cancela contrato — isso é sempre humano.
 
 ## Trilha de atividades
 Toda chamada (exceto \`/health\`) fica registrada para o dono do workspace em Configurações → Integrações → Atividades: integração, origem (\`X-B2C-Source\`), ação, entidade, resultado e requestId — nunca token nem segredo. Consultas ficam 30 dias; ações, 400.
@@ -1390,6 +1535,7 @@ export function buildOpenApiSpec(serverUrl = "https://b2-c-finance.vercel.app/ap
       { name: "Relatórios", description: "Resumo do dia e da competência; seções seguem os scopes." },
       { name: "Integração", description: "Quem está falando: Telegram User ID ou número de WhatsApp → usuário, e delegação por identidade." },
       { name: "Agente", description: "Escritas do agente com prévia e confirmação do usuário (PendingAction)." },
+      { name: "Automação de contratos", description: "Fila Finance ↔ n8n: agenda, reserva, contexto/resultado de IA e operações." },
     ],
     security: [{ bearerAuth: [] }],
     paths: PATHS,

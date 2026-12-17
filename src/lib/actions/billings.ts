@@ -32,7 +32,7 @@ const BillingSchema = z.object({
   competenceMonth: z.number().int().min(1).max(12),
   competenceYear: z.number().int().min(2000).max(2100),
   amount: z.number().positive("Valor deve ser maior que zero."),
-  dueDate: z.date({ invalid_type_error: "Informe o vencimento." }),
+  dueDate: z.date({ error: "Informe o vencimento." }),
   revenueType: z.nativeEnum(RevenueType),
   collector: z.string().trim().nullable(),
   notes: z.string().trim().nullable(),
@@ -74,6 +74,7 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
     if (data.revenueType === "MRR") {
       const dup = await prisma.billing.findFirst({
         where: {
+          isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
           clientId: data.clientId,
           competenceMonth: data.competenceMonth,
           competenceYear: data.competenceYear,
@@ -97,6 +98,10 @@ export async function saveBilling(formData: FormData): Promise<ActionResult> {
       if (existing.status === "PAID") {
         return { ok: false, error: "Cobrança quitada não pode ser editada." };
       }
+      // Etapa 9A: parcela de contrato assinado não muda condição por edição.
+      const { obligationEditProblem } = await import("@/lib/contract-finance/billing-guard");
+      const travada = await obligationEditProblem(billingId, data as Record<string, unknown>);
+      if (travada) return { ok: false, error: travada };
       // Valor abaixo do já recebido deixaria a cobrança presa (saldo
       // negativo, nunca quita nem reabre). Igual ao recebido = quitada.
       const pago = n(existing.paidTotal);
@@ -302,7 +307,7 @@ const IncludeClientSchema = z.object({
   competenceMonth: z.number().int().min(1).max(12),
   competenceYear: z.number().int().min(2000).max(2100),
   amount: z.number().positive("Valor deve ser maior que zero."),
-  dueDate: z.date({ invalid_type_error: "Informe o vencimento." }),
+  dueDate: z.date({ error: "Informe o vencimento." }),
   description: z.string().trim().min(1),
   paid: z.boolean(),
   paidAt: z.date().nullable(),
@@ -373,6 +378,7 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
     // Já incluído neste mês? (cobrança viva com o mesmo tipo de receita)
     const existing = await prisma.billing.findFirst({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         clientId: client.id,
         competenceMonth: parsed.competenceMonth,
         competenceYear: parsed.competenceYear,
@@ -394,11 +400,13 @@ export async function includeClientInMonth(formData: FormData): Promise<ActionRe
     // Removido do mês? Restaura o marcador CANCELED em vez de duplicar.
     const canceledMarker = await prisma.billing.findFirst({
       where: {
+        isTest: undefined, // duplicidade: o índice único não distingue teste (Etapa 9A)
         clientId: client.id,
         competenceMonth: parsed.competenceMonth,
         competenceYear: parsed.competenceYear,
         revenueType,
         status: "CANCELED",
+        contractObligationKey: null,
       },
       select: { id: true, paidTotal: true },
     });
@@ -846,13 +854,29 @@ export async function rescheduleBilling(
       return { ok: false, error: "Cobrança encerrada não pode ser reagendada." };
 
     const today = hojeCivil();
-    const novo = {
-      dueDate: newDue,
-      status: (n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING") as BillingStatus,
-    };
-    await prisma.billing.update({ where: { id }, data: novo });
-    await auditUpdate(prisma as any, "Billing", id, { dueDate: b.dueDate, status: b.status }, novo,
-      auditCtxDeUsuario(viewer, "Vencimento reagendado"));
+    const novoStatus = (n(b.paidTotal) > 0 ? "PARTIAL" : newDue < today ? "OVERDUE" : "PENDING") as BillingStatus;
+    if (b.contractObligationKey) {
+      // Etapa 9A: AJUSTE OPERACIONAL de parcela de contrato assinado — motivo, auditoria,
+      // cronograma assinado intacto. Paga/parcial não é prorrogada aqui.
+      const motivo = String(formData.get("reason") ?? "").trim();
+      if (motivo.length < 10) return { ok: false, error: "Parcela de contrato assinado: informe o motivo da prorrogação (mínimo 10 caracteres). O cronograma assinado não muda." };
+      if (n(b.paidTotal) > 0) return { ok: false, error: "Parcela de contrato assinado com pagamento: prorrogação só por renegociação." };
+      const { assertPeriodAllows } = await import("@/lib/services/closing-period");
+      const g = await assertPeriodAllows("BILLING_ADJUSTED", `${b.competenceYear}-${String(b.competenceMonth).padStart(2, "0")}`).catch(() => ({ ok: true as const }));
+      if (!g.ok) return { ok: false, error: g.error };
+      const { allowObligationChange } = await import("@/lib/contract-finance/billing-guard");
+      await prisma.$transaction(async (tx) => {
+        await allowObligationChange(tx as any);
+        await tx.billing.update({ where: { id }, data: { dueDate: newDue, status: novoStatus } });
+        await auditUpdate(tx as any, "Billing", id, { dueDate: b.dueDate }, { dueDate: newDue }, { origin: "UI", actorId: viewer.id, actorEmail: viewer.email, reason: `OBLIGATION_DUE_POSTPONED: ${motivo.slice(0, 200)}` });
+      });
+    } else {
+      // Reestruturação (fase 4): toda mutação auditada.
+      const novo = { dueDate: newDue, status: novoStatus };
+      await prisma.billing.update({ where: { id }, data: novo });
+      await auditUpdate(prisma as any, "Billing", id, { dueDate: b.dueDate, status: b.status }, novo,
+        auditCtxDeUsuario(viewer, "Vencimento reagendado"));
+    }
     await prisma.collectionHistory.create({
       data: {
         billingId: id,

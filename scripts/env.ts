@@ -6,6 +6,9 @@ import { resolve } from "path";
  * Não sobrescreve variáveis já definidas no ambiente.
  */
 export function loadEnv() {
+  // Sessões deliberadas contra homologação (9B.1) passam todas as variáveis
+  // explícitas: nada pode ser completado a partir do .env de desenvolvimento.
+  if (process.env.B2C_NO_DOTENV === "1") return;
   const file = resolve(process.cwd(), ".env");
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {

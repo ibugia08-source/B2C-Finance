@@ -268,6 +268,7 @@ model User {
   // ===== Contratos documentais (modelos DOCX) e dossiê do cliente =====
   ownedContractTemplates  ContractTemplate[]  @relation("OwnerContractTemplate")
   ownedGeneratedContracts GeneratedContract[] @relation("OwnerGeneratedContract")
+  ownedContractCases      ContractCase[]      @relation("OwnerContractCase")
   ownedClientDocuments    ClientDocument[]    @relation("OwnerClientDocument")
   ownedClientNotes        ClientNote[]        @relation("OwnerClientNote")
 
@@ -291,6 +292,12 @@ model User {
   ownedApplications             PaymentApplication[]       @relation("OwnerPaymentApplication")
   ownedCredits                  CustomerCredit[]           @relation("OwnerCustomerCredit")
   ownedCreditMoves              CustomerCreditMovement[]   @relation("OwnerCreditMovement")
+
+  // Etapa 9A — fim da divergência antiga: estes índices JÁ existem no banco
+  // (migrations 20260723210000 e 20260831170000, SQL cru). Declará-los aqui
+  // só faz o schema descrever o banco real; nenhuma migração nova.
+  @@index([workspaceOwnerId], map: "User_workspaceOwnerId_idx")
+  @@index([scopeAgencyId], map: "User_scopeAgencyId_idx")
 }
 
 // Diferenças de permissão de UM usuário vs. o padrão do papel dele.
@@ -1304,6 +1311,9 @@ model Client {
   // ===== Dossiê documental =====
   generatedContracts GeneratedContract[]
   contractFormLinks  ContractFormLink[]
+  contractCases      ContractCase[]
+  driveFolder        ClientDriveFolder?
+  formSubmissions    ContractFormSubmission[]
   documents          ClientDocument[]
   contextNotes       ClientNote[]
 
@@ -1440,7 +1450,8 @@ model ClientStatusHistory {
   ownerId       String?
   owner         User?        @relation("OwnerClientStatusHistory", fields: [ownerId], references: [id])
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  /// Etapa 9A: o DEFAULT existe no banco (20260926090000) e é usado pela função b2c_status_apply.
+  updatedAt     DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
 
   @@index([clientId, effectiveFrom])
   @@index([ownerId])
@@ -1805,16 +1816,26 @@ model Contract {
   autoRenew     Boolean        @default(false)
   canceledAt    DateTime?      @db.Timestamptz(3)
   notes         String?
+  /// Etapa 8: registro SINTÉTICO de teste (sandbox em banco isolado). Imutável: nunca vira real.
+  isTest        Boolean        @default(false)
+  /// Etapa 8: renovação expressa — acordo do ciclo anterior.
+  renewalOfContractId String?
+  renewalOf     Contract?      @relation("ContractRenewal", fields: [renewalOfContractId], references: [id], onDelete: SetNull)
+  renewals      Contract[]     @relation("ContractRenewal")
   ownerId       String?
   owner         User?          @relation("OwnerContract", fields: [ownerId], references: [id])
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
 
-  terms       CommercialTerm[]
-  services    ContractService[]
-  billings    Billing[]
-  commissions Commission[]
-  incomes     Income[]
+  terms         CommercialTerm[]
+  services      ContractService[]
+  billings      Billing[]
+  commissions   Commission[]
+  incomes       Income[]
+  /// Dossiês contratuais vinculados a este acordo financeiro (opcional).
+  contractCases ContractCase[]
+  financialReconciliations ContractFinancialReconciliation[]
+  legacyLinks   ContractLegacyLink[]
 
   @@index([clientId])
   @@index([status])
@@ -1881,6 +1902,11 @@ model Billing {
   /// Parcelamento de TCV (F1.7): todas as parcelas do mesmo contrato
   /// compartilham o grupo, e a numeração diz qual é qual.
   installmentGroupId String?
+  /// Etapa 8: obrigação contratual permanente ("case:<caseId>:seq:<n>"). Única para sempre: retry,
+  /// callback ou confirmação repetida não criam outra cobrança; nova versão documental reaproveita.
+  contractObligationKey String?
+  /// Etapa 8: cobrança SINTÉTICA de teste (sandbox em banco isolado). Imutável.
+  isTest                Boolean @default(false)
   installmentNumber  Int?
   /// A cobrança pertence à RELAÇÃO cliente↔agência (01 §4.5). Nulo só no
   /// legado anterior ao backfill.
@@ -1911,18 +1937,20 @@ model Billing {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
 
-  payments         Payment[]
-  history          CollectionHistory[]
-  adjustments      BillingAdjustment[]
-  fiscalDocuments  FiscalDocument[]
+  payments             Payment[]
+  history              CollectionHistory[]
+  adjustments          BillingAdjustment[]
+  fiscalDocuments      FiscalDocument[]
   /// Acordo em que esta cobrança ANTIGA foi renegociada (§3.13).
-  renegotiatedInId String?
-  renegotiatedIn   RenegotiationAgreement? @relation("AcordoOrigem", fields: [renegotiatedInId], references: [id], onDelete: SetNull)
+  renegotiatedInId     String?
+  renegotiatedIn       RenegotiationAgreement?      @relation("AcordoOrigem", fields: [renegotiatedInId], references: [id], onDelete: SetNull)
   /// Acordo do qual esta cobrança é PARCELA.
-  settlementOfId   String?
-  settlementOf     RenegotiationAgreement? @relation("AcordoParcelas", fields: [settlementOfId], references: [id], onDelete: SetNull)
-  incomes          Income[] // recebimentos conciliados no caixa
-  gatewayCharges   GatewayCharge[] // F5.2 — links de pagamento emitidos no provedor
+  settlementOfId       String?
+  settlementOf         RenegotiationAgreement?      @relation("AcordoParcelas", fields: [settlementOfId], references: [id], onDelete: SetNull)
+  incomes              Income[] // recebimentos conciliados no caixa
+  gatewayCharges       GatewayCharge[] // F5.2 — links de pagamento emitidos no provedor
+  /// Parcela do cronograma contratual que originou/está vinculada a esta cobrança.
+  contractScheduleItem ContractPaymentScheduleItem?
 
   @@index([clientId])
   @@index([contractId])
@@ -2481,8 +2509,13 @@ model ContractTemplate {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  generated GeneratedContract[]
-  formLinks ContractFormLink[]
+  generated        GeneratedContract[]
+  formLinks        ContractFormLink[]
+  cases            ContractCase[]
+  versions         ContractDocumentVersion[]
+  /// Versões do arquivo do modelo (Etapa 4). Os campos de arquivo/variáveis acima
+  /// espelham a versão PUBLICADA (compatibilidade com wizard, formulário e prefill).
+  templateVersions ContractTemplateVersion[]
 
   @@index([ownerId])
   @@index([status])
@@ -2512,6 +2545,9 @@ model GeneratedContract {
   // Origem: preenchido via link público de formulário (null = wizard interno).
   formLinkId String?
   formLink   ContractFormLink? @relation(fields: [formLinkId], references: [id], onDelete: SetNull)
+
+  /// Versão do dossiê (Etapa 1) que produziu este documento. Null = legado.
+  documentVersion ContractDocumentVersion?
 
   ownerId String?
   owner   User?   @relation("OwnerGeneratedContract", fields: [ownerId], references: [id])
@@ -2549,6 +2585,7 @@ model ContractFormLink {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   generated GeneratedContract[]
+  cases     ContractCase[]
 
   @@index([templateId])
 }
@@ -4357,4 +4394,1916 @@ enum PendingActionStatus {
   CANCELLED
   EXPIRED
   SUPERSEDED
+}
+
+// ===================================================================
+// DOSSIÊ CONTRATUAL — Etapa 1 do módulo de contratos (15/10/2026).
+// docs/contracts/ (origem: pacote contratos-b2c de 15/10/2026).
+//
+// Uma base contratual única alimenta documento, assinatura e financeiro.
+// Tabelas ADITIVAS: GeneratedContract (documento legado) e Contract (acordo
+// financeiro) seguem intactos e são vinculados opcionalmente.
+//
+// Isolamento: todo filho referencia o dossiê por (caseId, ownerId) — o banco
+// recusa filho com dono diferente do dossiê. Dinheiro em CENTAVOS inteiros;
+// datas contratuais em @db.Date (dia civil, sem fuso).
+// Revisões (partes, termos, versões) são imutáveis: corrigir = nova revisão.
+// ===================================================================
+
+enum ContractCaseOrigin {
+  INTERNAL // criado na plataforma (wizard)
+  FORM // resposta de formulário (link público / Google Forms)
+  LEGACY // importado de acervo antigo
+}
+
+/// Estado do DOCUMENTO (independente de assinatura e de prestação).
+enum ContractDocumentState {
+  INTAKE
+  NEEDS_INFO
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUIRED
+  READY_FOR_APPROVAL
+  APPROVED
+  SUPERSEDED
+  CANCELED
+}
+
+/// Estado da ASSINATURA.
+enum ContractSignatureState {
+  NOT_SENT
+  QUEUED
+  CREATING
+  SENT
+  PARTIALLY_SIGNED
+  FULLY_SIGNED
+  DECLINED
+  EXPIRED
+  CANCELED
+  FAILED
+  NEEDS_RECONCILIATION // ex.: marcado "assinado" à mão, sem evidência do provedor
+}
+
+/// Estado da PRESTAÇÃO do serviço.
+enum ContractServiceState {
+  PLANNED
+  ACTIVE
+  ENDED
+  TERMINATED
+}
+
+enum ContractPartyRole {
+  CLIENT // contratante (empresa + representante)
+  PROVIDER // B2C (dados congelados em versão própria)
+}
+
+enum ContractDurationUnit {
+  MONTH
+  DAY
+}
+
+enum ContractRenewalPolicy {
+  NONE
+  EXPRESS
+  AUTOMATIC
+}
+
+enum ContractBusinessDayRule {
+  NONE
+  NEXT_BUSINESS_DAY
+  PREVIOUS_BUSINESS_DAY
+}
+
+enum ContractSourceType {
+  FORM
+  PROPOSAL
+  MEETING
+  USER_DECISION
+  LEGACY
+}
+
+enum ContractEvidenceDecision {
+  PENDING
+  ACCEPTED
+  OVERRIDDEN
+  REJECTED
+}
+
+enum ContractDocumentVersionStatus {
+  DRAFT
+  APPROVED
+  SUPERSEDED
+  SIGNED
+}
+
+model ContractCase {
+  id      String @id @default(cuid())
+  ownerId String
+  owner   User   @relation("OwnerContractCase", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  title             String
+  clientId          String?
+  client            Client?                 @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  /// Responsável interno (User.id). Sem FK de propósito: troca de equipe não apaga histórico.
+  responsibleUserId String?
+  origin            ContractCaseOrigin      @default(INTERNAL)
+  modality          ContractCommercialType?
+
+  documentState  ContractDocumentState  @default(INTAKE)
+  signatureState ContractSignatureState @default(NOT_SENT)
+  serviceState   ContractServiceState   @default(PLANNED)
+
+  /// Última revisão gravada de cada parte do dossiê (0 = nenhuma).
+  currentVersionNumber Int @default(0)
+  termsRevision        Int @default(0)
+  partiesRevision      Int @default(0)
+
+  /// Fonte da proposta aceita (ContractSource.id), quando houver.
+  acceptedProposalSourceId String?
+
+  templateId          String?
+  template            ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  formLinkId          String?
+  formLink            ContractFormLink? @relation(fields: [formLinkId], references: [id], onDelete: SetNull)
+  /// Acordo financeiro vinculado (opcional — nunca criado por migração).
+  financialContractId String?
+  financialContract   Contract?         @relation(fields: [financialContractId], references: [id], onDelete: SetNull)
+  /// Etapa 8: renovação expressa — dossiê do ciclo anterior.
+  renewalOfCaseId     String?
+  renewalOf           ContractCase?     @relation("CaseRenewal", fields: [renewalOfCaseId], references: [id], onDelete: SetNull)
+  renewalCases        ContractCase[]    @relation("CaseRenewal")
+  /// Etapa 8: encerramento da PRESTAÇÃO (não é cancelamento de envelope nem ajuste financeiro).
+  serviceEndDate      DateTime?         @db.Date
+  serviceEndedById    String?
+  financialReconciliations ContractFinancialReconciliation[]
+
+  closedAt    DateTime? @db.Timestamptz(3)
+  closeReason String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  parties         ContractPartySnapshot[]
+  terms           ContractCommercialTerms[]
+  sources         ContractSource[]
+  evidences       ContractFieldEvidence[]
+  versions        ContractDocumentVersion[]
+  automationTasks ContractAutomationTask[]
+  formSubmissions ContractFormSubmission[]
+  artifacts       ContractArtifact[]
+  reviewRuns      ContractReviewRun[]
+  reviewFindings  ContractReviewFinding[]
+  changeSets      ContractChangeSet[]
+  legalResearch   ContractLegalResearch[]
+  conversations   ContractConversation[]
+  messages        ContractMessage[]
+  approvals       ContractApproval[]
+  coverageReviews ContractCoverageReview[]
+  sendAuthorizations ContractSendAuthorization[]
+  envelopes       ContractSignatureEnvelope[]
+  signerCorrections ContractSignerCorrection[]
+  preparationDrafts ContractPreparationDraft[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId, documentState])
+  @@index([clientId])
+  @@index([templateId])
+  @@index([financialContractId])
+}
+
+model ContractPartySnapshot {
+  id       String            @id @default(cuid())
+  ownerId  String
+  caseId   String
+  case     ContractCase      @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  role     ContractPartyRole
+  revision Int
+
+  // Empresa
+  tradeName      String?
+  legalName      String?
+  /// "CNPJ" | "CPF" (contratante pessoa física)
+  documentType   String?
+  /// Só dígitos.
+  documentNumber String?
+  email          String?
+  phone          String?
+  address        String?
+  postalCode     String?
+  city           String?
+  state          String?
+  segment        String?
+
+  // Representante (pessoa que assina) — campos PRÓPRIOS, nunca derivados da empresa
+  representativeName  String?
+  /// Só dígitos (11).
+  representativeCpf   String?
+  representativeEmail String?
+  representativePhone String?
+  representativeRole  String?
+  /// Base do poder de representação (contrato social, procuração…).
+  representationBasis String?
+
+  createdById String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  versions ContractDocumentVersion[]
+
+  @@unique([id, ownerId])
+  @@unique([caseId, role, revision])
+  @@index([ownerId])
+}
+
+model ContractCommercialTerms {
+  id       String       @id @default(cuid())
+  ownerId  String
+  caseId   String
+  case     ContractCase @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  revision Int
+
+  modality         ContractCommercialType
+  currency         String                 @default("BRL")
+  totalCents       Int
+  monthlyCents     Int?
+  installmentCount Int
+  /// TCV: período inteiro pago no ato.
+  upfrontPayment   Boolean                @default(false)
+
+  signatureDate   DateTime?               @db.Date
+  startDate       DateTime                @db.Date
+  durationValue   Int
+  durationUnit    ContractDurationUnit
+  endDate         DateTime                @db.Date
+  dueDay          Int?
+  businessDayRule ContractBusinessDayRule @default(NONE)
+  /// Feriados considerados na regra de dia útil (string[] YYYY-MM-DD).
+  holidayCalendar Json?
+
+  renewalPolicy     ContractRenewalPolicy @default(NONE)
+  renewalNoticeDays Int?
+  paymentMethods    String[]              @default([])
+
+  scope                Json    @default("[]") // string[] — entregáveis/plataformas
+  exclusions           Json    @default("[]")
+  dependencies         Json    @default("[]")
+  /// Verba de mídia é do cliente e separada dos honorários.
+  mediaBudgetNote      String?
+  /// Exceções negociadas SÓ para este contrato (nunca viram padrão).
+  negotiatedExceptions Json    @default("[]")
+  notes                String?
+  /// Pendências da validação no momento da gravação (TermsIssue[]).
+  validationIssues     Json?
+
+  createdById String?
+  reason      String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  schedule ContractPaymentScheduleItem[]
+  versions ContractDocumentVersion[]
+
+  @@unique([id, ownerId])
+  @@unique([caseId, revision])
+  @@index([ownerId])
+}
+
+model ContractPaymentScheduleItem {
+  id       String                  @id @default(cuid())
+  ownerId  String
+  termsId  String
+  terms    ContractCommercialTerms @relation(fields: [termsId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  sequence Int
+
+  amountCents        Int
+  originalDueDate    DateTime  @db.Date
+  adjustedDueDate    DateTime  @db.Date
+  servicePeriodStart DateTime? @db.Date
+  servicePeriodEnd   DateTime? @db.Date
+
+  /// Cobrança financeira vinculada (Etapa 8). Uma parcela ↔ no máximo uma cobrança.
+  billingId String?  @unique
+  billing   Billing? @relation(fields: [billingId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([termsId, sequence])
+  @@index([ownerId])
+}
+
+model ContractSource {
+  id      String             @id @default(cuid())
+  ownerId String
+  caseId  String
+  case    ContractCase       @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  type    ContractSourceType
+  label   String
+
+  /// Identificador externo (responseId do Forms, id do link público…).
+  externalRef   String?
+  versionLabel  String?
+  /// sha256 do conteúdo original (deduplicação e integridade).
+  contentHash   String?
+  storagePath   String?
+  /// Conteúdo original preservado (respostas do formulário etc.).
+  payload       Json?
+  extractedText String?
+  receivedAt    DateTime @default(now()) @db.Timestamptz(3)
+  createdById   String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  /// Etapa 6: fonte substituída/retirada continua no histórico; só deixa de valer.
+  supersededAt     DateTime? @db.Timestamptz(3)
+  replacedById     String?
+  supersededReason String?
+
+  evidences ContractFieldEvidence[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId, type, externalRef])
+  @@index([caseId])
+}
+
+model ContractFieldEvidence {
+  id       String          @id @default(cuid())
+  ownerId  String
+  caseId   String
+  case     ContractCase    @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  sourceId String?
+  source   ContractSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  /// Caminho canônico (ex.: "company.legalName", "terms.totalCents").
+  fieldPath     String
+  value         String?
+  previousValue String?
+  /// Pergunta / página / trecho de onde veio.
+  location      String?
+  confidence    Float?
+  conflict      Boolean                  @default(false)
+  decision      ContractEvidenceDecision @default(PENDING)
+  decidedById   String?
+  decidedAt     DateTime?                @db.Timestamptz(3)
+  note          String?
+  createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@index([caseId, fieldPath])
+  @@index([ownerId])
+}
+
+model ContractDocumentVersion {
+  id            String                        @id @default(cuid())
+  ownerId       String
+  caseId        String
+  case          ContractCase                  @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionNumber Int
+  status        ContractDocumentVersionStatus @default(DRAFT)
+
+  /// Dados CONGELADOS desta versão.
+  termsId       String
+  terms         ContractCommercialTerms @relation(fields: [termsId, ownerId], references: [id, ownerId], onDelete: NoAction)
+  clientPartyId String
+  clientParty   ContractPartySnapshot   @relation(fields: [clientPartyId, ownerId], references: [id, ownerId], onDelete: NoAction)
+
+  templateId       String?
+  template         ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateFileHash String?
+  filledVariables  Json
+
+  docxPath String?
+  docxHash String?
+  pdfPath  String?
+  pdfHash  String?
+  renderer String?
+
+  /// Versão do MODELO usada (Etapa 4) — fixada no documento.
+  templateVersionId  String?
+  templateVersion    ContractTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  /// Cláusulas incluídas/excluídas e numeração calculada (congelado).
+  clausePlan         Json?
+  /// Achados da geração (dados residuais, avisos) — para revisão humana.
+  generationFindings Json?
+  /// GENERATED | EXTERNAL_EDIT (alteração feita fora do Finance, candidata) | CHAT_EDIT | PROPOSAL | RESTORE.
+  origin             String                   @default("GENERATED")
+  /// Etapa 6: edições de texto por parágrafo sobre o DOCX gerado do modelo
+  /// ([{location, clause, before, after}]), reaplicadas e conferidas a cada geração.
+  textOverrides      Json?
+
+  /// Documento gerado no módulo atual (compatibilidade com /contratos).
+  generatedContractId String?            @unique
+  generatedContract   GeneratedContract? @relation(fields: [generatedContractId], references: [id], onDelete: SetNull)
+
+  previousVersionId String?                  @unique
+  previousVersion   ContractDocumentVersion? @relation("ContractVersionChain", fields: [previousVersionId], references: [id], onDelete: NoAction)
+  nextVersion       ContractDocumentVersion? @relation("ContractVersionChain")
+
+  authorId     String?
+  reason       String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  supersededAt DateTime? @db.Timestamptz(3)
+
+  automationTasks ContractAutomationTask[]
+  artifacts       ContractArtifact[]
+  renderJobs      ContractRenderJob[]
+  reviewRuns      ContractReviewRun[]
+  reviewFindings  ContractReviewFinding[]
+  changeSets      ContractChangeSet[]       @relation("ChangeSetBase")
+  approvals       ContractApproval[]
+
+  @@unique([caseId, versionNumber])
+  @@index([ownerId])
+}
+
+// ===================================================================
+// AUTOMAÇÃO DE CONTRATOS — Etapa 2 (fila, API e auditoria), 15/10/2026.
+// docs/contracts/03-CONTRATO-DE-INTEGRACAO.md.
+//
+// O Finance é a fila: o n8n só reserva (claim) uma tarefa por execução e
+// devolve o resultado. Reserva = lease com prazo + token opaco (só o hash
+// fica aqui); um worker com lease vencido ou substituído não conclui nada.
+// Efeito externo passa por ContractProviderOperation (checkpoint + estado
+// UNKNOWN em timeout ambíguo — nunca repetição cega).
+// ===================================================================
+
+enum ContractAutomationChannel {
+  AI
+  OPERATION
+}
+
+enum ContractAutomationTaskState {
+  PENDING
+  LEASED
+  WAITING_EXTERNAL
+  RETRY_SCHEDULED
+  COMPLETED
+  NEEDS_RECONCILIATION
+  NEEDS_ATTENTION
+  STALE
+  CANCELED
+}
+
+/// Classe da última falha — decide se repete, pede atenção ou concilia.
+enum ContractAutomationFailureClass {
+  TRANSIENT
+  PERMANENT
+  AUTH
+  DATA
+  SCHEMA
+  AMBIGUOUS
+  NOT_IMPLEMENTED
+  APPROVAL_REQUIRED
+}
+
+enum ContractProviderOperationState {
+  NEW
+  IN_FLIGHT
+  SUCCEEDED
+  UNKNOWN
+  FAILED
+}
+
+enum ContractIntegrationEventState {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum ContractOutboxState {
+  PENDING
+  DISPATCHED
+  FAILED
+}
+
+model ContractAutomationTask {
+  id          String                    @id @default(cuid())
+  ownerId     String
+  channel     ContractAutomationChannel
+  /// Perfil de IA ou operação (catálogo fechado em lib/contract-automation/catalog).
+  kind        String
+  caseId      String?
+  case        ContractCase?             @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId   String?
+  version     ContractDocumentVersion?  @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  /// Unicidade de negócio: a mesma etapa da mesma versão existe uma vez só.
+  businessKey String
+
+  state       ContractAutomationTaskState @default(PENDING)
+  attempt     Int                         @default(0)
+  maxAttempts Int                         @default(3)
+  availableAt DateTime                    @default(now()) @db.Timestamptz(3)
+
+  // Lease / fencing — o token em si nunca é gravado.
+  leaseTokenHash String?
+  leaseExpiresAt DateTime? @db.Timestamptz(3)
+  leaseVersion   Int       @default(0)
+  claimId        String?
+
+  // IA
+  contextHash   String?
+  promptVersion String?
+  model         String?
+  responseId    String?
+  usage         Json?
+  /// Saída VALIDADA (dados do contrato do próprio dono; nunca vai para log).
+  result        Json?
+
+  /// Referência de job externo (WAITING_EXTERNAL).
+  externalRef String?
+
+  /// Entrada CONFIÁVEL da tarefa, dada por uma pessoa na tela (ex.: pedido ao editor,
+  /// pergunta da pesquisa jurídica). Nunca vem de documento analisado nem do n8n.
+  input           Json?
+  /// Quando o contexto de IA foi entregue (início da chamada ao provedor — latência).
+  contextIssuedAt DateTime? @db.Timestamptz(3)
+  /// Teto estimado da chamada quando o contexto foi entregue (Etapa 6: estimado × conhecido).
+  estimatedCostMicros Int?
+
+  failureClass ContractAutomationFailureClass?
+  failureCode  String?
+  lastErrorAt  DateTime?                       @db.Timestamptz(3)
+  completedAt  DateTime?                       @db.Timestamptz(3)
+  createdAt    DateTime                        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime                        @updatedAt @db.Timestamptz(3)
+
+  operations ContractProviderOperation[]
+
+  @@unique([ownerId, kind, businessKey])
+  @@index([ownerId, channel, state, availableAt])
+  @@index([state, leaseExpiresAt])
+  @@index([caseId])
+}
+
+/// Claim durável: a mesma chave (workflow+execução+canal) nunca reserva outra tarefa,
+/// mesmo depois do TTL da Idempotency-Key HTTP.
+model ContractAutomationClaim {
+  id           String                    @id @default(cuid())
+  ownerId      String
+  claimKey     String
+  channel      ContractAutomationChannel
+  executionId  String
+  taskId       String?
+  leaseVersion Int?
+  createdAt    DateTime                  @default(now()) @db.Timestamptz(3)
+
+  @@unique([ownerId, claimKey])
+  @@index([taskId])
+}
+
+model ContractProviderOperation {
+  id            String                         @id @default(cuid())
+  ownerId       String
+  taskId        String
+  task          ContractAutomationTask         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  operationType String
+  businessKey   String
+  requestHash   String
+  state         ContractProviderOperationState @default(NEW)
+  externalId    String?
+  /// Checkpoint mínimo (ids externos, etapa) — sem documento nem credencial.
+  checkpoint    Json?
+  attempts      Int                            @default(0)
+  lastErrorCode String?
+
+  /// Conciliação HUMANA (Etapa 3): quem decidiu, o que viu no provedor e por quê.
+  reconciliationOutcome   String?
+  reconciliationReference String?
+  reconciliationNote      String?
+  reconciledById          String?
+  reconciledByLabel       String?
+  reconciledAt            DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, operationType, businessKey])
+  @@index([taskId])
+}
+
+/// Eventos recebidos de provedores (callbacks/webhooks): deduplicação persistente.
+model ContractIntegrationInbox {
+  id              String                        @id @default(cuid())
+  ownerId         String
+  provider        String
+  environment     String
+  externalEventId String
+  eventType       String
+  taskId          String?
+  payloadHash     String
+  /// Conteúdo MÍNIMO do evento (ids e estados), nunca o documento.
+  payload         Json
+  state           ContractIntegrationEventState @default(RECEIVED)
+  errorCode       String?
+  receivedAt      DateTime                      @default(now()) @db.Timestamptz(3)
+  processedAt     DateTime?                     @db.Timestamptz(3)
+
+  @@unique([provider, environment, externalEventId])
+  @@index([ownerId, state])
+}
+
+/// Fatos do domínio de contratos que a automação consome (gravados na mesma transação do fato).
+model ContractIntegrationOutbox {
+  id           String              @id @default(cuid())
+  ownerId      String
+  eventType    String
+  caseId       String
+  versionId    String?
+  dedupeKey    String
+  payload      Json
+  state        ContractOutboxState @default(PENDING)
+  attempts     Int                 @default(0)
+  lastError    String?
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  dispatchedAt DateTime?           @db.Timestamptz(3)
+
+  @@unique([ownerId, dedupeKey])
+  @@index([ownerId, state, createdAt])
+}
+
+// ===================================================================
+// GOOGLE FORMS E DRIVE — Etapa 3, 15/10/2026.
+// docs/contracts/ETAPA-3-GOOGLE.md.
+//
+// Conexão OAuth PRÓPRIA do Finance (nunca a do conector do chat). Tokens
+// só cifrados (AES-256-GCM) e numa tabela separada, que nenhuma tela lê.
+// Forms: sincronização por janelas paginadas; o cursor só avança depois de
+// todas as páginas gravadas. Drive: pasta por cliente identificada por ID,
+// nunca por nome; criação e upload com ID pré-alocado e conciliação.
+// ===================================================================
+
+enum ContractConnectionState {
+  ACTIVE
+  /// Refresh recusado (revogado/expirado): reconectar. Sem nova tentativa automática.
+  NEEDS_RECONNECT
+  /// Conta conectada sem uma permissão exigida por uma funcionalidade.
+  INSUFFICIENT_SCOPE
+  DISCONNECTED
+}
+
+enum ContractFormConnectionState {
+  /// formId informado, ainda sem leitura confirmada.
+  DRAFT
+  /// Formulário lido pela conta conectada; mapeamento pode ser criado.
+  VALIDATED
+  /// Pergunta mapeada sumiu ou mudou de tipo: sincronização pausada.
+  NEEDS_MAPPING
+  /// Processamento incremental ligado (exige data de corte).
+  ACTIVE
+  PAUSED
+}
+
+enum ContractFormSyncMode {
+  /// Respostas anteriores à data de corte: só caixa de entradas.
+  HISTORY
+  /// Respostas a partir da data de corte: entrada do dossiê para revisão.
+  INCREMENTAL
+}
+
+enum ContractFormSyncWindowState {
+  OPEN
+  COMPLETED
+  FAILED
+}
+
+enum ContractFormSubmissionState {
+  /// Na caixa de Entradas, sem dossiê.
+  PENDING_REVIEW
+  /// Virou (ou foi ligada a) um dossiê.
+  CASE_OPENED
+  /// Revisão nova de uma resposta já ligada a dossiê: decisão humana pendente.
+  UPDATE_PENDING
+  /// Revisão anterior de uma resposta editada (histórico preservado).
+  SUPERSEDED
+  IGNORED
+}
+
+enum ClientDriveFolderState {
+  /// Criação pedida (pode ter ID pré-alocado); ainda não confirmada no Drive.
+  PENDING_CREATE
+  ACTIVE
+  /// Pastas homônimas: uma pessoa escolhe qual usar.
+  NEEDS_CHOICE
+  ERROR
+}
+
+enum ClientDriveFolderOrigin {
+  LINKED
+  CREATED
+}
+
+enum ContractArtifactRole {
+  SOURCE
+  DRAFT
+  APPROVED
+  SIGNED
+  EVIDENCE
+  /// Análise/parecer interno: NUNCA vai para a pasta do cliente.
+  INTERNAL_ANALYSIS
+  /// Arquivo de teste da homologação.
+  TEST
+}
+
+enum ContractArtifactArchiveState {
+  NOT_REQUESTED
+  PENDING
+  SYNCED
+  ERROR
+  BLOCKED
+}
+
+enum ContractLegacyImportState {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ContractLegacyFileKind {
+  GOOGLE_DOC
+  DOCX
+  PDF
+  OTHER
+}
+
+enum ContractLegacyFileStatus {
+  DISCOVERED
+  /// Cliente e pasta confirmados por uma pessoa.
+  LINKED
+  IGNORED
+  ERROR
+}
+
+/// Conexão com um provedor (Google). Sem segredo: os tokens ficam em ContractIntegrationSecret.
+model ContractIntegrationConnection {
+  id                   String                  @id @default(cuid())
+  ownerId              String
+  provider             String
+  state                ContractConnectionState @default(ACTIVE)
+  /// Conta Google conectada (e-mail exibido na tela; `sub` estável).
+  accountEmail         String?
+  accountSubject       String?
+  /// Permissões que o Google DE FATO concedeu (consentimento granular).
+  grantedScopes        String[]                @default([])
+  accessTokenExpiresAt DateTime?               @db.Timestamptz(3)
+  /// Etapa 7 (Clicksign): sandbox | production; identificador público da URL do webhook.
+  environment          String?
+  publicId             String?                 @unique
+  /// Conta do provedor informada (ex.: account key do Clicksign) — confere os webhooks.
+  accountKey           String?
+  connectedById        String?
+  connectedAt          DateTime?               @db.Timestamptz(3)
+  lastRefreshedAt      DateTime?               @db.Timestamptz(3)
+  lastErrorCode        String?
+  lastErrorAt          DateTime?               @db.Timestamptz(3)
+  disconnectedAt       DateTime?               @db.Timestamptz(3)
+  createdAt            DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(3)
+
+  secret          ContractIntegrationSecret?
+  formConnections ContractFormConnection[]
+
+  @@unique([ownerId, provider])
+}
+
+/// Tokens CIFRADOS (AES-256-GCM, AAD = conexão + finalidade). Lido só por lib/google/connection.
+model ContractIntegrationSecret {
+  id                 String                        @id @default(cuid())
+  ownerId            String
+  connectionId       String                        @unique
+  connection         ContractIntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  refreshTokenCipher String?
+  accessTokenCipher  String?
+  /// Segredo HMAC do webhook (Clicksign), cifrado.
+  webhookSecretCipher String?
+  /// Identificador (hash curto) da chave que cifrou — permite rotação.
+  keyId              String
+  updatedAt          DateTime                      @updatedAt @db.Timestamptz(3)
+
+  @@index([ownerId])
+}
+
+/// `state` do OAuth: uso único, com prazo, preso ao usuário e ao navegador que iniciou.
+model ContractOAuthState {
+  id                 String    @id @default(cuid())
+  ownerId            String
+  userId             String
+  /// sha256 do state (o valor em si só existe na URL de ida e volta).
+  stateHash          String    @unique
+  /// sha256 do nonce gravado em cookie httpOnly no navegador que iniciou.
+  browserBindingHash String
+  /// PKCE (S256): verificador cifrado.
+  codeVerifierCipher String
+  requestedScopes    String[]
+  features           String[]
+  expiresAt          DateTime  @db.Timestamptz(3)
+  consumedAt         DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt])
+}
+
+model ContractFormConnection {
+  id                    String                        @id @default(cuid())
+  ownerId               String
+  connectionId          String
+  connection            ContractIntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  /// formId da API (o da URL de edição) — o link curto de resposta NÃO serve.
+  formId                String
+  title                 String?
+  responderUri          String?
+  /// revisionId do formulário na última leitura.
+  formRevisionId        String?
+  /// Perguntas da última leitura: [{questionId, title, kind}].
+  questions             Json                          @default("[]")
+  state                 ContractFormConnectionState   @default(DRAFT)
+  /// Data de corte EXPLÍCITA: antes dela = histórico (só Entradas); a partir dela = incremental.
+  cutoffAt              DateTime?                     @db.Timestamptz(3)
+  cutoffSetById         String?
+  /// Marca d'água confirmada: só avança depois de TODAS as páginas da janela gravadas.
+  cursorAt              DateTime?                     @db.Timestamptz(3)
+  overlapSeconds        Int                           @default(600)
+  currentMappingVersion Int                           @default(0)
+  historyImportedAt     DateTime?                     @db.Timestamptz(3)
+  validatedAt           DateTime?                     @db.Timestamptz(3)
+  lastSyncCompletedAt   DateTime?                     @db.Timestamptz(3)
+  lastErrorCode         String?
+  lastErrorAt           DateTime?                     @db.Timestamptz(3)
+  configuredById        String?
+  createdAt             DateTime                      @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                      @updatedAt @db.Timestamptz(3)
+
+  mappings    ContractFormMapping[]
+  windows     ContractFormSyncWindow[]
+  submissions ContractFormSubmission[]
+
+  @@unique([ownerId, formId])
+}
+
+/// Mapeamento questionId → campo cadastral. Imutável: mudar = nova versão.
+model ContractFormMapping {
+  id               String                 @id @default(cuid())
+  ownerId          String
+  formConnectionId String
+  formConnection   ContractFormConnection @relation(fields: [formConnectionId], references: [id], onDelete: Cascade)
+  version          Int
+  formRevisionId   String?
+  /// [{questionId, title, kind, fieldPath}] — só caminhos cadastrais (empresa/representante).
+  entries          Json
+  createdById      String?
+  createdAt        DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@unique([formConnectionId, version])
+  @@index([ownerId])
+}
+
+/// Janela de sincronização: uma por vez por formulário; cada página é uma tarefa forms_sync_page.
+model ContractFormSyncWindow {
+  id               String                      @id @default(cuid())
+  ownerId          String
+  formConnectionId String
+  formConnection   ContractFormConnection      @relation(fields: [formConnectionId], references: [id], onDelete: Cascade)
+  windowKey        String
+  mode             ContractFormSyncMode
+  /// filter "timestamp >= filterFrom" (null = desde o início).
+  filterFrom       DateTime?                   @db.Timestamptz(3)
+  /// Início da janela: vira o cursor quando ela termina (respostas posteriores caem na próxima).
+  startedAt        DateTime                    @db.Timestamptz(3)
+  nextPageToken    String?
+  pagesDone        Int                         @default(0)
+  responsesSeen    Int                         @default(0)
+  revisionsCreated Int                         @default(0)
+  state            ContractFormSyncWindowState @default(OPEN)
+  failureCode      String?
+  requestedById    String?
+  completedAt      DateTime?                   @db.Timestamptz(3)
+  createdAt        DateTime                    @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                    @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, windowKey])
+  @@index([formConnectionId, state])
+}
+
+/// Uma linha por REVISÃO de resposta: edição no Forms cria a revisão seguinte, a anterior fica.
+model ContractFormSubmission {
+  id                String                      @id @default(cuid())
+  ownerId           String
+  formConnectionId  String
+  formConnection    ContractFormConnection      @relation(fields: [formConnectionId], references: [id], onDelete: Restrict)
+  responseId        String
+  revision          Int
+  /// sha256 das respostas canônicas (deduplicação de reentrega).
+  contentHash       String
+  createTime        DateTime                    @db.Timestamptz(3)
+  lastSubmittedTime DateTime                    @db.Timestamptz(3)
+  /// Respostas ORIGINAIS por questionId (preservadas como vieram).
+  answers           Json
+  respondentEmail   String?
+  mappingVersion    Int
+  mode              ContractFormSyncMode
+  state             ContractFormSubmissionState @default(PENDING_REVIEW)
+  windowId          String?
+  caseId            String?
+  case              ContractCase?               @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  sourceId          String?
+  /// Cliente confirmado por uma pessoa (nunca por nome/documento sozinho).
+  linkedClientId    String?
+  linkedClient      Client?                     @relation(fields: [linkedClientId], references: [id], onDelete: SetNull)
+  reviewedById      String?
+  reviewedAt        DateTime?                   @db.Timestamptz(3)
+  createdAt         DateTime                    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                    @updatedAt @db.Timestamptz(3)
+
+  @@unique([formConnectionId, responseId, revision])
+  @@unique([formConnectionId, responseId, contentHash])
+  @@index([ownerId, state])
+  @@index([caseId])
+}
+
+/// Pasta raiz do arquivo de contratos (uma por dono).
+model ContractDriveRoot {
+  id                   String    @id @default(cuid())
+  ownerId              String    @unique
+  connectionId         String
+  folderId             String
+  name                 String?
+  driveId              String?
+  /// PRODUCTION | HOMOLOGATION (pasta exclusiva de teste).
+  environment          String    @default("PRODUCTION")
+  canAddChildren       Boolean   @default(false)
+  /// Permissões efetivas consultadas (sem e-mails completos): [{role,type,who,inherited}].
+  permissionsSummary   Json      @default("[]")
+  permissionsCheckedAt DateTime? @db.Timestamptz(3)
+  validatedAt          DateTime? @db.Timestamptz(3)
+  configuredById       String?
+  lastErrorCode        String?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+/// Pasta do cliente no Drive. Identidade = folderId (nomes coincidem: há duas "Ótica Diamante").
+model ClientDriveFolder {
+  id                   String                  @id @default(cuid())
+  ownerId              String
+  clientId             String
+  client               Client                  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  rootFolderId         String
+  folderId             String?
+  folderName           String
+  origin               ClientDriveFolderOrigin
+  state                ClientDriveFolderState
+  /// ID pré-alocado (files.generateIds) para criar sem duplicar após timeout.
+  preallocatedId       String?
+  /// Homônimas encontradas: [{id,name}] — a pessoa escolhe.
+  candidates           Json                    @default("[]")
+  canAddChildren       Boolean                 @default(false)
+  permissionsSummary   Json                    @default("[]")
+  permissionsCheckedAt DateTime?               @db.Timestamptz(3)
+  validatedAt          DateTime?               @db.Timestamptz(3)
+  linkedById           String?
+  lastErrorCode        String?
+  createdAt            DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, clientId])
+  @@unique([ownerId, folderId])
+  @@unique([clientId])
+}
+
+/// Arquivo do dossiê (por versão). Storage privado é a cópia de referência; Drive é o arquivo da organização.
+model ContractArtifact {
+  id                   String                       @id @default(cuid())
+  ownerId              String
+  caseId               String?
+  case                 ContractCase?                @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  versionId            String?
+  version              ContractDocumentVersion?     @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  clientId             String?
+  role                 ContractArtifactRole
+  fileName             String
+  mimeType             String
+  sizeBytes            Int
+  sha256               String
+  storagePath          String
+  /// CLIENT_FOLDER | PRIVATE_ONLY (análise interna nunca sai do storage privado).
+  visibility           String                       @default("CLIENT_FOLDER")
+  archiveState         ContractArtifactArchiveState @default(NOT_REQUESTED)
+  driveFolderId        String?
+  drivePreallocatedId  String?
+  driveFileId          String?
+  driveMd5             String?
+  /// sha256 das permissões que a pessoa viu ao pedir o arquivamento.
+  permissionsAckHash   String?
+  archiveRequestedById String?
+  archivedAt           DateTime?                    @db.Timestamptz(3)
+  provenance           Json                         @default("{}")
+  /// DOCX | PDF | PNG | GOOGLE_DOC (cópia convertida no Drive).
+  format               String                       @default("BINARY")
+  /// Cópia Google Docs: conversão precisa de conferência visual humana.
+  visualCheckState     String?
+  visualCheckedById    String?
+  visualCheckedAt      DateTime?                    @db.Timestamptz(3)
+  /// Último estado visto no Drive (detecção de alteração externa).
+  driveModifiedTime    DateTime?                    @db.Timestamptz(3)
+  driveVersion         String?
+  renderJobId          String?
+  lastErrorCode        String?
+  createdAt            DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                     @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, storagePath])
+  @@index([caseId])
+  @@index([versionId])
+}
+
+/// Inventário assistido do acervo antigo — retomável (fila de pastas + pageToken).
+model ContractLegacyImport {
+  id             String                    @id @default(cuid())
+  ownerId        String
+  rootFolderId   String
+  state          ContractLegacyImportState @default(RUNNING)
+  /// Pastas ainda a listar: [{id,name,depth}].
+  pendingFolders Json                      @default("[]")
+  pageToken      String?
+  foldersScanned Int                       @default(0)
+  filesFound     Int                       @default(0)
+  /// Permissão usada (drive.file vê só o que o Finance criou ou que foi selecionado).
+  accessMode     String
+  startedById    String?
+  lastErrorCode  String?
+  completedAt    DateTime?                 @db.Timestamptz(3)
+  createdAt      DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime                  @updatedAt @db.Timestamptz(3)
+
+  files ContractLegacyFile[]
+
+  @@index([ownerId, createdAt])
+}
+
+model ContractLegacyFile {
+  id                String                   @id @default(cuid())
+  ownerId           String
+  importId          String
+  import            ContractLegacyImport     @relation(fields: [importId], references: [id], onDelete: Cascade)
+  driveFileId       String
+  name              String
+  mimeType          String
+  kind              ContractLegacyFileKind
+  parentFolderId    String?
+  parentFolderName  String?
+  sizeBytes         Int?
+  /// Checksums do Drive (só arquivos binários; Google Docs não têm).
+  md5Checksum       String?
+  sha256Checksum    String?
+  /// Formato de exportação usado para o hash de um Google Doc (quando calculado).
+  exportMimeType    String?
+  exportSha256      String?
+  modifiedTime      DateTime?                @db.Timestamptz(3)
+  driveVersion      String?
+  /// Sugestões (não decisões): [{clientId, name, reason}].
+  candidates        Json                     @default("[]")
+  status            ContractLegacyFileStatus @default(DISCOVERED)
+  confirmedClientId String?
+  confirmedFolderId String?
+  confirmedById     String?
+  confirmedAt       DateTime?                @db.Timestamptz(3)
+  /// Nunca inferida do nome/existência do arquivo: NOT_ASSESSED até haver evidência própria.
+  signatureEvidence String                   @default("NOT_ASSESSED")
+  note              String?
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, driveFileId])
+  @@index([importId])
+}
+
+// ===================================================================
+// MODELOS VERSIONADOS E RENDERIZAÇÃO — Etapa 4, 15/10/2026.
+// docs/contracts/ETAPA-4-MODELOS-DOCUMENTOS.md.
+// ===================================================================
+
+enum ContractTemplateVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContractRenderJobState {
+  SUBMITTED
+  SUCCEEDED
+  FAILED
+  /// Envio sem resposta: o job pode existir no worker — conferir antes de reenviar.
+  UNKNOWN
+  /// Resultado de versão já substituída: guardado à parte, nunca aplicado.
+  STALE
+}
+
+/// Uma versão do ARQUIVO do modelo. O DOCX original nunca é alterado.
+model ContractTemplateVersion {
+  id                  String                        @id @default(cuid())
+  ownerId             String
+  templateId          String
+  template            ContractTemplate              @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  version             Int
+  status              ContractTemplateVersionStatus @default(DRAFT)
+  originalFileName    String
+  filePath            String
+  fileSize            Int
+  fileHash            String
+  /// Variáveis TIPADAS: TemplateVariable[] (texto, documento, data, moeda…).
+  variables           Json
+  /// Blocos de cláusula com id estável: ClauseBlock[] (condição explícita).
+  blocks              Json                          @default("[]")
+  /// Inventário estrutural do DOCX (cabeçalhos, rodapés, marca d'água, tabelas, fontes…).
+  analysis            Json                          @default("{}")
+  /// Documentos fiscais/nomes fixos do próprio modelo (ex.: dados da B2C) reconhecidos por uma pessoa.
+  acknowledgedStatics Json                          @default("[]")
+  /// LEGACY_BACKFILL | UPLOAD
+  origin              String                        @default("UPLOAD")
+  notes               String?
+  createdById         String?
+  publishedById       String?
+  publishedAt         DateTime?                     @db.Timestamptz(3)
+  archivedAt          DateTime?                     @db.Timestamptz(3)
+  createdAt           DateTime                      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                      @updatedAt @db.Timestamptz(3)
+
+  documentVersions ContractDocumentVersion[]
+
+  @@unique([templateId, version])
+  @@index([ownerId])
+}
+
+/// Job de renderização DOCX → PDF no worker privado. Um por tentativa, preso à versão e ao hash do DOCX.
+model ContractRenderJob {
+  id               String                  @id @default(cuid())
+  ownerId          String
+  versionId        String
+  version          ContractDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  attempt          Int                     @default(1)
+  /// Id do job no worker (= idempotência: reenvio com o mesmo id não cria outro).
+  jobId            String                  @unique
+  docxSha256       String
+  state            ContractRenderJobState  @default(SUBMITTED)
+  engine           String?
+  engineVersion    String?
+  fontsFingerprint String?
+  fontsMissing     Json                    @default("[]")
+  pageCount        Int?
+  pdfSha256        String?
+  pdfArtifactId    String?
+  previewCount     Int                     @default(0)
+  failureCode      String?
+  submittedAt      DateTime                @default(now()) @db.Timestamptz(3)
+  completedAt      DateTime?               @db.Timestamptz(3)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@unique([versionId, attempt])
+  @@index([ownerId, state])
+}
+
+// ===================================================================
+// REVISÃO DETERMINÍSTICA E AGENTES — Etapa 5, 15/10/2026.
+// docs/contracts/ETAPA-5-REVISAO-AGENTES.md.
+//
+// Cada execução (regras determinísticas ou um perfil de agente) é um
+// ContractReviewRun preso à versão e aos hashes que viu. Achados e propostas
+// de alteração ficam em tabelas próprias, com decisão HUMANA registrada.
+// Nada aqui aprova contrato: "pronto para revisão humana" ≠ aprovado.
+// ===================================================================
+
+enum ContractReviewRunKind {
+  DETERMINISTIC
+  AGENT
+}
+
+enum ContractReviewRunState {
+  COMPLETED
+  /// Saída recusada pela validação (schema, citação, versão…) — não é revisão.
+  REJECTED
+  /// Recusa, incompleta, erro ou resultado desconhecido do provedor — não é revisão.
+  FAILED
+  /// Resultado de versão já substituída — guardado, nunca aplicado.
+  STALE
+}
+
+enum ContractFindingSeverity {
+  BLOCKER
+  WARNING
+  INFO
+}
+
+/// Natureza do achado — cada uma pede uma decisão diferente.
+enum ContractFindingType {
+  VERIFIABLE_ERROR
+  SOURCE_DIVERGENCE
+  MISSING_INFORMATION
+  WORDING_SUGGESTION
+  LEGAL_RISK
+}
+
+enum ContractFindingStatus {
+  OPEN
+  /// Procede: precisa de correção (nova versão).
+  CONFIRMED
+  /// Mantido como está por decisão registrada (risco aceito).
+  WAIVED
+  /// Não procede, com justificativa.
+  DISMISSED
+  /// Corrigido em versão posterior.
+  RESOLVED
+}
+
+enum ContractChangeSetState {
+  PROPOSED
+  APPLIED
+  REJECTED
+  /// A versão-base mudou: a proposta não se aplica mais.
+  STALE
+}
+
+enum ContractLegalResearchState {
+  PENDING
+  /// Sem provedor, fonte indisponível ou nenhum trecho conferido.
+  NOT_VERIFIED
+  PARTIALLY_VERIFIED
+  /// Todos os trechos foram encontrados nas páginas oficiais (a pessoa ainda confirma se sustentam a afirmação).
+  QUOTES_VERIFIED
+}
+
+model ContractReviewRun {
+  id        String                  @id @default(cuid())
+  ownerId   String
+  caseId    String
+  case      ContractCase            @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId String
+  version   ContractDocumentVersion @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  kind      ContractReviewRunKind
+  /// "deterministic" ou o perfil do agente.
+  profile   String
+  /// Tarefa da fila que produziu (agentes) — uma por tentativa.
+  taskId    String?
+  state     ContractReviewRunState
+
+  rulesVersion    String?
+  promptVersion   String?
+  schemaVersion   String?
+  model           String?
+  reasoningEffort String?
+  /// sha256 do pedido entregue ao provedor (agentes).
+  contextHash     String?
+  /// sha256 da entrada da execução (dados + documento + fontes) — cache e auditoria.
+  inputHash       String
+  docxHash        String?
+  pdfHash         String?
+  /// FULL | PARTIAL (contexto com fonte resumida/limitada).
+  coverage        String  @default("FULL")
+  /// Etapa 6: impressão digital do que a revisão viu (documento, PDF, fontes vigentes).
+  /// Diferente da atual = revisão desatualizada.
+  reviewFingerprint String?
+  /// Etapa 7: trechos NÃO analisados (análise parcial): [{sourceId, label, kind, analyzedChars, totalChars, firstOmittedLocation, omittedUnits}].
+  coverageGaps      Json    @default("[]")
+
+  summary             String?
+  limitations         Json    @default("[]")
+  questions           Json    @default("[]")
+  readyForHumanReview Boolean @default(false)
+  /// Só CÓDIGOS (nunca texto do modelo) quando rejeitada/falhou.
+  failureCodes        Json    @default("[]")
+
+  responseId      String?
+  inputTokens     Int?
+  outputTokens    Int?
+  reasoningTokens Int?
+  cachedTokens    Int?
+  /// Custo estimado em micro-dólares (tabela de preços configurada).
+  costMicros      Int?
+  latencyMs       Int?
+
+  createdById String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  findings   ContractReviewFinding[]
+  changeSets ContractChangeSet[]
+
+  @@index([versionId, kind, createdAt])
+  @@index([caseId])
+  @@index([taskId])
+  @@index([ownerId])
+}
+
+model ContractReviewFinding {
+  id        String                  @id @default(cuid())
+  ownerId   String
+  caseId    String
+  case      ContractCase            @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId String
+  version   ContractDocumentVersion @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  runId     String
+  run       ContractReviewRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  /// DETERMINISTIC | AGENT
+  origin      String
+  agent       String?
+  code        String
+  severity    ContractFindingSeverity
+  findingType ContractFindingType
+  /// data | commercial | legal | wording | layout | missing_evidence | document
+  category    String
+  /// Cláusula ("clause:<id>"), campo ("terms.totalCents") ou "document".
+  target      String
+  clauseId    String?
+  description String
+  rationale   String?
+  /// [{sourceId, sourceLabel, location, quote, verified}]
+  evidence    Json    @default("[]")
+  impactB2C    String?
+  impactClient String?
+  currentText   String?
+  suggestedText String?
+  requiresHumanDecision Boolean @default(true)
+  /// Impede a revisão humana (documento indisponível ou íntegro? — ver catálogo).
+  blocksHumanReview     Boolean @default(false)
+  /// Pode ser mantido como está por decisão registrada?
+  waivable              Boolean @default(true)
+  /// Mesmo achado em novas execuções da mesma versão (herda a decisão).
+  fingerprint String
+
+  status         ContractFindingStatus @default(OPEN)
+  decisionNote   String?
+  decidedById    String?
+  decidedByLabel String?
+  decidedAt      DateTime?             @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  legalResearch ContractLegalResearch[]
+
+  @@index([versionId, status])
+  @@index([runId])
+  @@index([ownerId])
+}
+
+/// Proposta de alteração (drafter/editor). Aplicar = NOVA versão; nunca altera a base.
+model ContractChangeSet {
+  id            String                  @id @default(cuid())
+  ownerId       String
+  caseId        String
+  case          ContractCase            @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  baseVersionId String
+  baseVersion   ContractDocumentVersion @relation("ChangeSetBase", fields: [baseVersionId], references: [id], onDelete: NoAction)
+  runId         String
+  run           ContractReviewRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  agent         String
+
+  /// FIELD | CLAUSE
+  targetType     String
+  targetId       String
+  /// add | replace | remove
+  operation      String
+  beforeValue    String?
+  afterValue     String?
+  reason         String
+  sourceIds      Json    @default("[]")
+  materialImpact String
+  /// O Finance sabe aplicar? (ex.: troca do texto de uma cláusula exige editar o modelo)
+  applicable          Boolean @default(true)
+  notApplicableReason String?
+
+  state            ContractChangeSetState @default(PROPOSED)
+  decisionNote     String?
+  decidedById      String?
+  decidedByLabel   String?
+  decidedAt        DateTime?              @db.Timestamptz(3)
+  appliedVersionId String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([baseVersionId, state])
+  @@index([ownerId])
+}
+
+/// Pesquisa jurídica restrita a fontes oficiais (adaptador `legal_research` da fila).
+model ContractLegalResearch {
+  id        String                     @id @default(cuid())
+  ownerId   String
+  caseId    String
+  case      ContractCase               @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId String
+  findingId String?
+  finding   ContractReviewFinding?     @relation(fields: [findingId], references: [id], onDelete: SetNull)
+  taskId    String?                    @unique
+  /// Pergunta MINIMIZADA (sem nomes, documentos ou e-mails das partes).
+  question  String
+  state     ContractLegalResearchState @default(PENDING)
+  provider  String?
+  model     String?
+  /// Motivo de não verificação (ex.: PROVIDER_NOT_CONFIGURED) — nunca resultado simulado.
+  limitation String?
+  inputTokens  Int?
+  outputTokens Int?
+  costMicros   Int?
+
+  requestedById    String?
+  requestedByLabel String?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt      DateTime? @db.Timestamptz(3)
+
+  evidences ContractLegalEvidence[]
+
+  @@index([caseId])
+  @@index([ownerId])
+}
+
+model ContractLegalEvidence {
+  id         String                @id @default(cuid())
+  ownerId    String
+  researchId String
+  research   ContractLegalResearch @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  url        String
+  host       String
+  /// Órgão responsável pelo domínio (catálogo fechado de fontes oficiais).
+  authority  String
+  retrievedAt DateTime             @db.Timestamptz(3)
+  /// Afirmação que o trecho deveria sustentar.
+  statement  String
+  quote      String
+  /// O trecho foi encontrado LITERALMENTE na página buscada pelo Finance?
+  quoteFound Boolean               @default(false)
+  /// OK | HOST_NOT_ALLOWED | FETCH_FAILED | TOO_LARGE | UNSUPPORTED_TYPE | REDIRECT_NOT_ALLOWED
+  fetchStatus   String
+  contentSha256 String?
+  /// Decisão HUMANA: o trecho sustenta a afirmação? (SUPPORTS | DOES_NOT_SUPPORT)
+  supportDecision       String?
+  supportDecidedById    String?
+  supportDecidedByLabel String?
+  supportDecidedAt      DateTime? @db.Timestamptz(3)
+  createdAt  DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@index([researchId])
+  @@index([ownerId])
+}
+
+// ===================================================================
+// CHAT, VERSÕES E APROVAÇÃO HUMANA — Etapa 6, 15/10/2026.
+// docs/contracts/ETAPA-6-CHAT-APROVACAO.md.
+// ===================================================================
+
+enum ContractMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ContractMessageState {
+  /// Assistente: aguardando a resposta progressiva começar.
+  PENDING
+  STREAMING
+  COMPLETED
+  /// Resposta progressiva parou no meio: texto é provisório, nunca vira edição.
+  INTERRUPTED
+  /// Usuário: pedido de edição na fila de agentes.
+  QUEUED
+  PROCESSING
+  /// Falta decisão do usuário (ambiguidade material) antes de alterar.
+  NEEDS_INPUT
+  /// Propostas prontas aguardando decisão (não aplicadas automaticamente).
+  PROPOSED
+  APPLIED
+  /// A versão-base mudou: nada aplicado, atualize o contexto.
+  CONFLICT
+  FAILED
+  STALE
+}
+
+enum ContractApprovalState {
+  ACTIVE
+  REVOKED
+}
+
+model ContractConversation {
+  id        String       @id @default(cuid())
+  ownerId   String
+  caseId    String
+  case      ContractCase @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+
+  messages ContractMessage[]
+
+  @@unique([caseId])
+  @@index([ownerId])
+}
+
+model ContractMessage {
+  id             String               @id @default(cuid())
+  ownerId        String
+  caseId         String
+  case           ContractCase         @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  conversationId String
+  conversation   ContractConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// Idempotência do envio (repetição, página recarregada) — só mensagens do usuário.
+  clientMessageId String?
+  role           ContractMessageRole
+  authorId       String?
+  authorLabel    String?
+  content        String               @default("")
+  /// QUESTION | EDIT (classificação determinística do pedido).
+  intent         String?
+  baseVersionId  String?
+  state          ContractMessageState
+  replyToId      String?
+  taskId         String?
+  changeSetIds   Json                 @default("[]")
+  resultVersionId String?
+  questions      Json                 @default("[]")
+  /// Resumo estruturado (achados/limitações) quando houver.
+  details        Json?
+  /// openai | simulado — nunca credencial.
+  provider       String?
+  model          String?
+  inputTokens    Int?
+  outputTokens   Int?
+  costMicros     Int?
+  estimatedCostMicros Int?
+  latencyMs      Int?
+  failureCode    String?
+  streamStartedAt DateTime?           @db.Timestamptz(3)
+  completedAt    DateTime?            @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+
+  @@unique([conversationId, clientMessageId])
+  @@index([caseId, createdAt])
+  @@index([taskId])
+  @@index([ownerId])
+}
+
+/// Aprovação DOCUMENTAL humana de uma versão exata (base para a Etapa 7).
+model ContractApproval {
+  id        String                  @id @default(cuid())
+  ownerId   String
+  caseId    String
+  case      ContractCase            @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId String
+  version   ContractDocumentVersion @relation(fields: [versionId], references: [id], onDelete: NoAction)
+  state     ContractApprovalState   @default(ACTIVE)
+
+  pdfSha256          String
+  docxSha256         String
+  /// sha256 da ficha comercial e das partes congeladas na versão.
+  termsSnapshotHash  String
+  partiesSnapshotHash String
+  /// sha256 das fontes vigentes no momento da aprovação.
+  sourcesHash        String
+  reviewFingerprint  String
+  /// Execuções de revisão consideradas (ids) e decisões aceitas com justificativa.
+  reviewRunIds       Json
+  acceptedFindings   Json   @default("[]")
+  /// Fontes analisadas parcialmente que a pessoa declarou conhecer.
+  partialCoverageAck Json   @default("[]")
+  note               String?
+
+  approvedById    String
+  approvedByLabel String
+  approvedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+  /// NEW_VERSION | SOURCE_CHANGED | DECISION_CHANGED | MANUAL
+  revokedReason   String?
+  revokedByLabel  String?
+
+  @@index([caseId, state])
+  @@index([versionId])
+  @@index([ownerId])
+}
+
+// ===================================================================
+// CLICKSIGN (API do Envelope v3) — Etapa 7, 16/10/2026.
+// docs/contracts/ETAPA-7-CLICKSIGN.md. Sandbox primeiro; produção desligada.
+// ===================================================================
+
+/// Revisão humana COMPLEMENTAR de um trecho não analisado por um agente (análise parcial).
+model ContractCoverageReview {
+  id                String       @id @default(cuid())
+  ownerId           String
+  caseId            String
+  case              ContractCase @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId         String
+  runId             String
+  sourceId          String
+  firstOmittedLocation String
+  /// O que a pessoa conferiu no trecho não analisado (registro, não "estou ciente").
+  note              String
+  reviewFingerprint String
+  reviewedById      String
+  reviewedByLabel   String
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([runId, sourceId])
+  @@index([versionId])
+  @@index([ownerId])
+}
+
+/// Configuração de envio por dono: signatário da B2C e padrões (nunca inferidos de contratos antigos).
+model ContractSignatureSettings {
+  id                 String   @id @default(cuid())
+  ownerId            String   @unique
+  providerSignerName  String?
+  providerSignerEmail String?
+  providerSignerRole  String?
+  defaultSubject     String?
+  defaultMessage     String?
+  defaultDeadlineDays Int     @default(15)
+  remindInterval     Int?     @default(3)
+  updatedById        String?
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+}
+
+enum ContractSendAuthorizationState {
+  ACTIVE
+  CONSUMED
+  REVOKED
+}
+
+enum ContractEnvelopeState {
+  PREPARING
+  SENT
+  PARTIALLY_SIGNED
+  COMPLETED
+  REFUSED
+  EXPIRED
+  CANCELED
+  NEEDS_ATTENTION
+}
+
+enum ContractSignerState {
+  PENDING
+  SIGNED
+  REFUSED
+}
+
+/// Autorização HUMANA de envio: presa à versão, ao PDF aprovado e ao plano completo.
+model ContractSendAuthorization {
+  id         String                         @id @default(cuid())
+  ownerId    String
+  caseId     String
+  case       ContractCase                   @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId  String
+  approvalId String
+  state      ContractSendAuthorizationState @default(ACTIVE)
+  pdfSha256  String
+  /// sha256 do plano (signatários, papéis, autenticações, prazo, lembretes, assunto, mensagem, ambiente, política parcial).
+  planHash   String
+  plan       Json
+  environment String
+  authorizedById    String
+  authorizedByLabel String
+  authorizedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt         DateTime? @db.Timestamptz(3)
+  revokedReason     String?
+
+  envelope ContractSignatureEnvelope?
+
+  @@index([caseId, state])
+  @@index([ownerId])
+}
+
+model ContractSignatureEnvelope {
+  id              String                    @id @default(cuid())
+  ownerId         String
+  caseId          String
+  case            ContractCase              @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  versionId       String
+  authorizationId String                    @unique
+  authorization   ContractSendAuthorization @relation(fields: [authorizationId], references: [id], onDelete: NoAction)
+  connectionId    String
+  environment     String
+  state           ContractEnvelopeState     @default(PREPARING)
+  /// Etapa técnica atual: CREATE_ENVELOPE → ADD_DOCUMENT → ADD_SIGNERS → ADD_REQUIREMENTS → ACTIVATE → NOTIFY → DONE.
+  step            String                    @default("CREATE_ENVELOPE")
+  /// Marca única no nome do envelope (conciliação manual confere por ela).
+  marker          String
+  externalEnvelopeId String?
+  externalDocumentId String?
+  /// sha256 e tamanho dos bytes EXATOS enviados (o PDF congelado da versão).
+  sentPdfSha256   String?
+  sentPdfBytes    Int?
+  activatedAt     DateTime?                 @db.Timestamptz(3)
+  notifiedAt      DateTime?                 @db.Timestamptz(3)
+  closedEventAt   DateTime?                 @db.Timestamptz(3)
+  canceledAt      DateTime?                 @db.Timestamptz(3)
+  refusedAt       DateTime?                 @db.Timestamptz(3)
+  deadlineEventAt DateTime?                 @db.Timestamptz(3)
+  completedAt     DateTime?                 @db.Timestamptz(3)
+  deadlineAt      DateTime                  @db.Timestamptz(3)
+  partialPolicy   String                    @default("canceled")
+  /// Pendência de arquivo (download/Drive) — NUNCA apaga a assinatura confirmada.
+  archiveState    String                    @default("NOT_READY")
+  archiveError    String?
+  signedArtifactId   String?
+  evidenceArtifactId String?
+  /// Log de eventos do documento (GET …/events), guardado só no armazenamento privado.
+  eventsLogArtifactId String?
+  attentionReason String?
+  cancelRequestedAt DateTime?               @db.Timestamptz(3)
+  cancelRequestedByLabel String?
+  cancelReason    String?
+  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime                  @updatedAt @db.Timestamptz(3)
+
+  signers ContractSignatureSigner[]
+  notices ContractSignatureNotice[]
+  signerCorrections ContractSignerCorrection[]
+
+  @@index([caseId])
+  @@index([ownerId, externalDocumentId])
+  @@index([ownerId, externalEnvelopeId])
+}
+
+model ContractSignatureSigner {
+  id          String                    @id @default(cuid())
+  ownerId     String
+  envelopeId  String
+  envelope    ContractSignatureEnvelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  /// CONTRATANTE | CONTRATADA | TESTEMUNHA | OUTRO (papel no contrato)
+  partyRole   String
+  /// Qualificação na Clicksign: sign | party | contractor
+  qualification String
+  /// Autenticação: email (outras exigem plano/contratação — não presumidas)
+  auth        String                    @default("email")
+  name        String
+  email       String
+  groupOrder  Int                       @default(1)
+  required    Boolean                   @default(true)
+  externalSignerId String?
+  qualificationRequirementId String?
+  authRequirementId          String?
+  state       ContractSignerState       @default(PENDING)
+  signedAt    DateTime?                 @db.Timestamptz(3)
+  refusedAt   DateTime?                 @db.Timestamptz(3)
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(3)
+
+  corrections ContractSignerCorrection[]
+
+  @@unique([envelopeId, email])
+  @@index([ownerId])
+}
+
+/// CORREÇÃO AUTORIZADA do cadastro de um signatário AINDA NÃO criado na Clicksign (22/10/2026).
+/// NOVO consentimento humano, específico: o plano autorizado, a autorização, o envelope e a linha do
+/// signatário continuam imutáveis (histórico do consentimento original); esta linha diz qual valor o
+/// passo "cadastrar signatário" usa no MESMO envelope. Só o campo `name` nesta etapa.
+/// Conteúdo imutável (gatilho); estado ACTIVE → REVOKED com motivo; aplicação gravada uma vez.
+model ContractSignerCorrection {
+  id              String                    @id @default(cuid())
+  ownerId         String
+  caseId          String
+  case            ContractCase              @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  envelopeId      String
+  envelope        ContractSignatureEnvelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  signerId        String
+  signer          ContractSignatureSigner   @relation(fields: [signerId], references: [id], onDelete: Cascade)
+  /// Autorização, aprovação e plano ORIGINAIS a que a correção se prende (conferidos em cada uso).
+  authorizationId String
+  approvalId      String
+  planHash        String
+  field           String
+  beforeValue     String
+  afterValue      String
+  /// IDs do provedor já existentes que serão reutilizados (envelope e documento).
+  externalEnvelopeId String?
+  externalDocumentId String?
+  /// O que foi conferido na Clicksign antes do consentimento (status do envelope, cadastros com o e-mail).
+  providerCheck   Json
+  /// sha256 canônico de tudo acima: conferido antes de usar o valor corrigido.
+  correctionHash  String
+  note            String?
+  state           String                    @default("ACTIVE")
+  consentedById    String
+  consentedByLabel String
+  consentedAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  appliedAt               DateTime?         @db.Timestamptz(3)
+  appliedExternalSignerId String?
+  revokedAt     DateTime?                   @db.Timestamptz(3)
+  revokedReason String?
+
+  @@index([envelopeId])
+  @@index([ownerId])
+}
+
+/// Convite inicial, lembrete e aviso de conclusão — registrados SEPARADAMENTE.
+/// Nunca "entregue": só aceito pelo provedor / não verificado / incerto, mais a
+/// observação humana opcional (caixa de teste do sandbox), rotulada como tal.
+model ContractSignatureNotice {
+  id               String                    @id @default(cuid())
+  ownerId          String
+  envelopeId       String
+  envelope         ContractSignatureEnvelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  /// INITIAL_INVITE | REMINDER | COMPLETION
+  kind             String
+  /// ACTIVATION | NOTIFY_ENDPOINT | PROVIDER_AUTOMATIC
+  origin           String
+  /// PROVIDER_ACCEPTED | UNVERIFIED | UNCERTAIN | FAILED | NOT_SENT
+  status           String
+  recipient        String?
+  providerRef      String?
+  note             String?
+  requestedByLabel String?
+  observedAt       DateTime?                 @db.Timestamptz(3)
+  observedByLabel  String?
+  observedNote     String?
+  createdAt        DateTime                  @default(now()) @db.Timestamptz(3)
+
+  @@index([envelopeId, kind])
+  @@index([ownerId])
+}
+
+/// Etapa 8: conciliação entre a versão ASSINADA do dossiê e o financeiro.
+/// A assinatura prepara a PROPOSTA; só uma pessoa autorizada confirma.
+/// Nunca registra recebimento; nunca altera cobrança paga ou competência fechada.
+model ContractFinancialReconciliation {
+  id                  String       @id @default(cuid())
+  ownerId             String
+  caseId              String
+  case                ContractCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  versionId           String
+  termsId             String
+  envelopeId          String?
+  /// CLICKSIGN | LEGACY_DECLARATION
+  source              String
+  /// production | sandbox | legacy
+  environment         String
+  /// PROPOSED | CONFIRMED | SUPERSEDED
+  state               String       @default("PROPOSED")
+  /// LINK_EXISTING | CREATE_NEW (na confirmação)
+  decision            String?
+  financialContractId String?
+  financialContract   Contract?    @relation(fields: [financialContractId], references: [id], onDelete: NoAction)
+  proposal            Json
+  proposalHash        String
+  /// Resultado gravado na confirmação: [{sequence, billingId, action}]
+  result              Json         @default("[]")
+  isTest              Boolean      @default(false)
+  note                String?
+  confirmedById       String?
+  confirmedByLabel    String?
+  confirmedAt         DateTime?    @db.Timestamptz(3)
+  createdAt           DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([caseId])
+  @@index([ownerId])
+}
+
+/// Etapa 8: decisões da conciliação assistida de contratos EXISTENTES (legado).
+/// Nunca cria envio, cobrança ou renovação; nunca inventa evidência de assinatura.
+model ContractLegacyLink {
+  id                  String    @id @default(cuid())
+  ownerId             String
+  /// FINANCIAL_CONTRACT | DUPLICATE_CLIENTS
+  kind                String
+  clientId            String?
+  otherClientId       String?
+  financialContractId String?
+  financialContract   Contract? @relation(fields: [financialContractId], references: [id], onDelete: Cascade)
+  generatedContractId String?
+  caseId              String?
+  /// LINKED | NO_DOCUMENT | KEEP_SEPARATE
+  decision            String
+  /// Critérios mostrados na decisão (explicados, nunca só nome).
+  criteria            Json      @default("[]")
+  /// LEGACY_DECLARATION (status manual antigo) | NONE | NOT_ASSESSED — nunca prova do provedor.
+  signatureEvidence   String    @default("NOT_ASSESSED")
+  note                String?
+  decidedById         String
+  decidedByLabel      String
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([ownerId])
+  @@index([clientId])
+}
+
+/// RASCUNHO DA PREPARAÇÃO ("Dados e modelo", 04/11/2026): o que a pessoa monta ANTES de gerar. Não é versão,
+/// snapshot de partes nem fonte: salvar não gera versão, cliente, cobrança ou convite e não altera Forms,
+/// modelo ou cadastro. Um por escopo e por usuário; `revision` é o controle
+/// otimista (outra aba / resposta atrasada não sobrescrevem); gerar consome o rascunho NA MESMA transação da versão.
+/// Escopo por usuário e modelo: `case:<dossiê>:template:<modelo>:user:<usuário>` ou `manual:<modelo>:user:<usuário>`.
+model ContractPreparationDraft {
+  id                String        @id @default(cuid())
+  ownerId           String
+  scopeKey          String
+  caseId            String?
+  case              ContractCase? @relation(fields: [caseId, ownerId], references: [id, ownerId], onDelete: Cascade)
+  templateId        String
+  userId            String
+  revision          Int           @default(0)
+  data              Json?
+  /// Versão PUBLICADA do modelo (id) em que o rascunho foi montado: outro modelo/versão → não aplicar sem revisão.
+  templateVersionId String?
+  templateVersion   Int?
+  caseVersionNumber Int?
+  clientId          String?
+  consumedAt        DateTime?     @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerId, scopeKey])
+  @@index([caseId])
 }

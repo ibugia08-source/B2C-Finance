@@ -19,7 +19,8 @@ type Search = { responsavel?: string };
  * qual mês lançar a cobrança nos recebimentos. Oportunidades nascem aqui ou
  * pela ficha do cliente (Gestão do Mês → cliente → Upsell).
  */
-export default async function UpsellPage({ searchParams }: { searchParams: Search }) {
+export default async function UpsellPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   const viewer = await requirePagePermission("upsell.visualizar");
   const bloqueio = await guardaDeModulo("upsell");
   if (bloqueio) return bloqueio;

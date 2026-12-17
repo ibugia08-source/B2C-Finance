@@ -10,6 +10,7 @@ import { Kbd, openPalette } from "./command-palette";
 import { abrirTourNovidades } from "./tour-novidades";
 import { visibleAreas, areaOfPath, type UserLike, type VisibleArea } from "./nav-items";
 import { logoutAction } from "@/lib/actions/auth";
+import { clearAllPendingChats } from "@/lib/privacy/pending-chat";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
 
 /**
@@ -238,7 +239,7 @@ function SidebarFooter({ user }: { user: NonNullable<UserLike> }) {
           title="Sair"
           aria-label="Sair"
           disabled={pending}
-          onClick={() => start(() => logoutAction())}
+          onClick={() => { clearAllPendingChats(); start(() => logoutAction()); }}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <LogOut className="h-4 w-4" aria-hidden />

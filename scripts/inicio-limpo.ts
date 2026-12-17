@@ -14,7 +14,8 @@
  * Aqui a separação é explícita: ESTRUTURA fica, MOVIMENTO vai.
  *
  * Uso (03 §4.6 — ambiente explícito + ALLOW_DESTRUCTIVE):
- *   APP_ENV=local ALLOW_DESTRUCTIVE=true npx tsx scripts/inicio-limpo.ts
+ *   B2C_DISPOSABLE_DATABASES=127.0.0.1:55432/<banco> APP_ENV=local ALLOW_DESTRUCTIVE=true npx tsx scripts/inicio-limpo.ts
+ *   (só banco local DESCARTÁVEL autorizado; nunca o de desenvolvimento nem homologação)
  *   ... e só apaga de verdade com --confirmar.
  */
 import { loadEnv } from "./env";
@@ -37,7 +38,7 @@ async function main() {
   }
   assertDestructiveAllowed({
     script: "scripts/inicio-limpo.ts",
-    allowEnvs: ["local", "staging"],
+    kind: "apaga",
   });
   const confirmar = process.argv.includes("--confirmar");
 

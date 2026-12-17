@@ -55,6 +55,7 @@ export async function ledgerHealth(
     const orfaos = await prisma.$queryRaw<{ n: bigint }[]>`
       SELECT COUNT(*)::bigint AS n
         FROM "Payment" p
+        JOIN "Billing" b ON b."id" = p."billingId" AND NOT b."isTest" -- Etapa 9A: só dado real
        WHERE p."status" NOT IN ('FAILED', 'REFUNDED')
          ${where}
          AND NOT EXISTS (
@@ -65,6 +66,7 @@ export async function ledgerHealth(
     const total = await prisma.$queryRaw<{ n: bigint }[]>`
       SELECT COUNT(*)::bigint AS n
         FROM "Payment" p
+        JOIN "Billing" b ON b."id" = p."billingId" AND NOT b."isTest"
        WHERE p."status" NOT IN ('FAILED', 'REFUNDED') ${where}
     `;
     return [Number(orfaos[0]?.n ?? 0), Number(total[0]?.n ?? 0)] as const;

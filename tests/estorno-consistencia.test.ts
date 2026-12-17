@@ -174,7 +174,7 @@ describe("estorno de pagamento — consistência completa", () => {
     );
 
     const ws = await runWithoutScope(async () =>
-      (await prisma.workspace.findFirstOrThrow({ select: { id: true } })).id
+      (await prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } })).id
     );
     await runWithoutScope(async () =>
       prisma.closingPeriod.create({

@@ -1,0 +1,194 @@
+{
+  "name": "B2C Contratos HOMOLOG | 01 Agenda e manutenção | HOMOLOGAÇÃO",
+  "nodes": [
+    {
+      "id": "0a109a37-0ae5-5421-9fc8-47da6a289455",
+      "name": "Sobre a agenda",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -350
+      ],
+      "parameters": {
+        "content": "**HOMOLOGAÇÃO** — host, credenciais e banco de homologação; trava de ambiente em cada resposta.\n\n## B2C Contratos — RASCUNHO\nBackend novo ainda precisa ser implementado no VS Code. Não publicado. Configuração.enabled=false impede chamadas inclusive em execução manual.\nCredenciais são referências, sem segredos. Não usar token de Telegram nem credencial de produção para teste de assinatura.\nEspecificação: 03-CONTRATO-DE-INTEGRACAO.md. Owner, permissões, aprovação e idempotência são verificados pelo Finance.",
+        "width": 650,
+        "height": 300,
+        "color": 5
+      }
+    },
+    {
+      "id": "4dbfd40d-d796-58a4-b77b-82baab64925e",
+      "name": "Agenda",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -300,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1928f90f-fa18-510b-8849-39ec9f7ea5ff",
+      "name": "Teste manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bfe12215-d673-53a3-bfe0-196ff3128eb4",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// HOMOLOGAÇÃO: ligar só depois do pré-voo (npm run homologacao:preflight) e dos testes de endpoint.\n// O executor Code do n8n NÃO tem o global URL (\"URL is not defined\", 21/10/2026): nada de new URL aqui.\nconst enabled = false;\nif (!enabled) return [];\nconst apiBase = 'https://configurar-finance-homologacao.invalid/api/v1/contract-automation';\n// Destino AUTORIZADO desta instância: o endereço HTTPS EXATO da homologação (o mesmo texto de apiBase).\nconst destinoAutorizado = 'https://configurar-finance-homologacao.invalid/api/v1/contract-automation';\n// O NOME do host não prova ambiente (Supabase/Vercel usam ids opacos). Aqui só se\n// recusa o que é certamente errado; a trava real é a resposta do Finance\n// (environment === 'staging'), que só sai com a homologação autorizada.\nconst hostsDeProducao = ['CONFIGURAR_HOST_DE_PRODUCAO'];\nconst m = /^https:\\/\\/([a-z0-9-]+(?:\\.[a-z0-9-]+)+)(\\/[A-Za-z0-9._~\\/-]*)?$/.exec(apiBase);\nif (!m || m[1].endsWith('.invalid')) throw new Error('HOST_NAO_CONFIGURADO');\nif (hostsDeProducao.includes(m[1])) throw new Error('HOST_DE_PRODUCAO');\nif (apiBase !== destinoAutorizado) throw new Error('HOST_NAO_AUTORIZADO');\nreturn [{json:{apiBase,protocolVersion:'1',environment:'homologacao'}}];"
+      }
+    },
+    {
+      "id": "4cae85da-dcb8-5b45-a7c0-a0188c6247bf",
+      "name": "Agendar tarefas e recuperar pendências",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuração').first().json.apiBase + '/tick' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-B2C-Source",
+              "value": "n8n-contracts"
+            },
+            {
+              "name": "X-Request-Id",
+              "value": "={{ 'n8n-contracts-' + $execution.id }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'contracts-tick-' + $workflow.id + '-' + $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({protocolVersion:'1',executionId:String($execution.id)}) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURAR_B2C_CONTRATOS_HOMOLOG_AGENDA",
+          "name": "B2C Contratos HOMOLOG Agenda"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "559e0157-651e-5578-bb71-16560e3ff865",
+      "name": "Resumo sem dados pessoais",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const __amb=$input.first().json?.data?.environment; if(__amb!=='staging') throw new Error('AMBIENTE_INCORRETO');\nconst r=$input.first().json; if(r.success!==true) throw new Error('CONTRACTS_TICK_FAILED'); return [{json:{enqueued:r.data.enqueued,recovered:r.data.recovered,pausedConnections:r.data.pausedConnections}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Agenda": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teste manual": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Agendar tarefas e recuperar pendências",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agendar tarefas e recuperar pendências": {
+      "main": [
+        [
+          {
+            "node": "Resumo sem dados pessoais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 300,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "CONFIGURAR_ID_WORKFLOW_ALERTAS_HOMOLOG"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "b2cContracts": {
+      "version": "1",
+      "kind": "agenda",
+      "status": "HOMOLOG_DRAFT",
+      "generatedBy": "n8n/build_package.py",
+      "environment": "homologacao",
+      "basedOn": "contracts/01-agenda.json"
+    }
+  }
+}

@@ -89,7 +89,8 @@ const TABS = [
   { key: "resumo", label: "Resumo" },
 ] as const;
 
-export default async function DespesasPage({ searchParams }: { searchParams: Search }) {
+export default async function DespesasPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("despesas.visualizar");
 
   const aba = TABS.some((t) => t.key === searchParams.aba) ? searchParams.aba! : "despesas";

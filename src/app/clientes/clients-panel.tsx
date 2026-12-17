@@ -1,4 +1,5 @@
 "use client";
+import { getPreference, setPreference } from "@/lib/privacy/browser-preferences";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SlidersHorizontal, Users } from "lucide-react";
@@ -128,7 +129,7 @@ export function ClientsPanel({
   const [colMenuOpen, setColMenuOpen] = useState(false);
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = getPreference(STORAGE_KEY);
       if (raw) {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) {
@@ -146,7 +147,7 @@ export function ClientsPanel({
         ? prev.filter((k) => k !== key)
         : [...prev, key];
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        setPreference(STORAGE_KEY, JSON.stringify(next));
       } catch {
         /* ignora */
       }
@@ -167,7 +168,7 @@ export function ClientsPanel({
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(GROUP_KEY_STORAGE);
+      const raw = getPreference(GROUP_KEY_STORAGE);
       if (raw && GROUP_OPTIONS.some((o) => o.value === raw)) setGroupBy(raw as GroupKey);
     } catch {
       /* ignora localStorage indisponível */
@@ -176,7 +177,7 @@ export function ClientsPanel({
   function changeGroupBy(v: string) {
     setGroupBy(v as GroupKey);
     try {
-      localStorage.setItem(GROUP_KEY_STORAGE, v);
+      setPreference(GROUP_KEY_STORAGE, v);
     } catch {
       /* ignora */
     }

@@ -11,8 +11,9 @@ import {
   ClientDocumentType,
   GeneratedContractStatus,
 } from "@prisma/client";
-import { requirePermission } from "@/lib/auth/viewer";
-import { parseBRL, parseDateBR, clean } from "@/lib/format";
+import { NO_PERMISSION, requirePermission, tryPermission } from "@/lib/auth/viewer";
+import type { TemplateIntakeSummary } from "@/lib/contracts/template-intake";
+import { parseBRL, clean } from "@/lib/format";
 import {
   extractTemplateVariables,
   type TemplateVariable,
@@ -47,31 +48,41 @@ const VariableSchema = z.object({
   rawName: z.string().min(1),
   key: z.string().min(1),
   label: z.string().min(1),
-  type: z.enum(["text", "date", "number", "money", "email", "phone", "document"]),
+  type: z.enum(["text", "long_text", "date", "number", "money", "percent", "email", "phone", "document", "postal_code", "choice"]),
   required: z.boolean(),
   clientField: z.string().nullable(),
+  documentKind: z.enum(["cpf", "cnpj", "any"]).optional(),
+  options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
 });
 
 // ---------- Análise (prévia antes de salvar) ----------
 
 export type TemplateInspection =
-  | { ok: true; variables: TemplateVariable[]; warnings: string[] }
+  | { ok: true; variables: TemplateVariable[]; warnings: string[]; summary: TemplateIntakeSummary }
   | { ok: false; error: string };
 
-/** Lê o DOCX enviado e devolve variáveis + alertas, sem persistir nada. */
+/**
+ * Lê o DOCX enviado e devolve a análise do MOTOR VERSIONADO (variáveis distintas, origem sugerida, o que
+ * precisa de configuração, cláusulas, alertas e o sha256 do arquivo analisado), sem persistir nada e sem IA.
+ * Sem permissão responde no lugar (o diálogo não é derrubado por redirect).
+ */
 export async function inspectContractTemplateFile(
   formData: FormData
 ): Promise<TemplateInspection> {
-  await requirePermission("contratos.editar");
+  if (!(await tryPermission("contratos.editar"))) return NO_PERMISSION;
   try {
-    const { buffer } = await readUpload(formData.get("file"), { docxOnly: true });
-    const { variables, warnings } = extractTemplateVariables(buffer);
-    if (variables.length === 0) {
+    const { buffer, name } = await readUpload(formData.get("file"), { docxOnly: true });
+    const { inspectTemplateBuffer } = await import("@/lib/contracts/template-versions");
+    const r = inspectTemplateBuffer(buffer, name);
+    if (!r.ok) return r;
+    const warnings = [...r.summary.warnings];
+    if (r.summary.variables.length === 0) {
       warnings.push(
         "Nenhuma variável foi identificada neste modelo. Confira se o documento utiliza variáveis no formato {{Nome da variável}}."
       );
     }
-    return { ok: true, variables, warnings };
+    const { variables } = extractTemplateVariables(buffer);
+    return { ok: true, variables, warnings, summary: { ...r.summary, warnings } };
   } catch (e: any) {
     return { ok: false, error: e?.message ?? "Não foi possível ler o modelo." };
   }
@@ -210,42 +221,26 @@ function parseTemplateMeta(formData: FormData) {
   });
 }
 
-/** Cadastra o modelo: guarda o DOCX no storage e as variáveis no banco. */
-export async function createContractTemplate(formData: FormData): Promise<ActionResult> {
-  await requirePermission("contratos.editar");
+/**
+ * Cadastra um NOVO modelo: sempre em RASCUNHO, com a v1 analisada pelo motor versionado (revisar variáveis,
+ * textos fixos e cláusulas e PUBLICAR é passo humano separado, no detalhe do modelo). Exige o sha256 do
+ * arquivo analisado (`expectedFileHash`): arquivo trocado depois da análise não é salvo.
+ */
+export type NewTemplateResult = { ok: true; id: string; versionId: string } | { ok: false; error: string; code?: "ARQUIVO_TROCADO" | "FALHA_SEM_GRAVAR" | "RESULTADO_INCERTO" };
+
+export async function createContractTemplate(formData: FormData): Promise<NewTemplateResult> {
+  const viewer = await tryPermission("contratos.editar");
+  if (!viewer) return NO_PERMISSION;
   try {
     const upload = await readUpload(formData.get("file"), { docxOnly: true });
-    const meta = parseTemplateMeta(formData);
-    const { variables, warnings } = extractTemplateVariables(upload.buffer);
-
-    const filePath = `contract-templates/${crypto.randomUUID()}/${safeFileName(upload.name)}`;
-    await putFile(filePath, upload.buffer, DOCX_MIME);
-
-    const created = await prisma.contractTemplate.create({
-      data: {
-        name: meta.name,
-        description: meta.description,
-        commercialType: meta.commercialType,
-        billingModel: meta.billingModel,
-        durationType: meta.durationType,
-        durationMonths: meta.durationMonths,
-        monthlyAmount: meta.monthlyAmount,
-        totalAmount: meta.totalAmount,
-        defaultDueDay: meta.defaultDueDay,
-        includedServices: meta.includedServices,
-        internalNotes: meta.internalNotes,
-        status: meta.status,
-        originalFileName: upload.name,
-        filePath,
-        mimeType: DOCX_MIME,
-        fileSize: upload.size,
-        fileHash: crypto.createHash("sha256").update(upload.buffer).digest("hex"),
-        variables: variables as any,
-        warnings: warnings as any,
-      },
+    const { status: _ignorado, ...meta } = parseTemplateMeta(formData);
+    const { createTemplateWithDraftVersion } = await import("@/lib/contracts/template-versions");
+    const r = await createTemplateWithDraftVersion({
+      buffer: upload.buffer, fileName: upload.name, expectedFileHash: String(formData.get("expectedFileHash") ?? ""), meta, actor: { id: viewer.id, email: viewer.email },
     });
+    if (!r.ok) return { ok: false, error: r.error, code: "code" in r ? r.code : undefined };
     revalidateAgency();
-    return { ok: true, id: created.id };
+    return { ok: true, id: r.templateId, versionId: r.versionId };
   } catch (e: any) {
     return { ok: false, error: e?.issues?.[0]?.message ?? e?.message ?? "Falha ao salvar o modelo." };
   }
@@ -268,7 +263,7 @@ export async function updateContractTemplate(formData: FormData): Promise<Action
 }
 
 /** Atualiza o mapeamento das variáveis (label, obrigatório, campo do cliente). */
-export async function updateTemplateVariables(formData: FormData): Promise<ActionResult> {
+export async function updateTemplateVariables(formData: FormData): Promise<ActionResult & { updatedAt?: string }> {
   await requirePermission("contratos.editar");
   try {
     const id = String(formData.get("id") ?? "");
@@ -282,12 +277,31 @@ export async function updateTemplateVariables(formData: FormData): Promise<Actio
     if (incoming.length !== current.length || incoming.some((v) => !known.has(v.rawName))) {
       return { ok: false, error: "As variáveis não conferem com o arquivo do modelo." };
     }
-    await prisma.contractTemplate.update({
-      where: { id },
-      data: { variables: incoming as any },
-    });
+    // Etapa 4: a versão publicada é imutável. O novo mapeamento vai para um
+    // RASCUNHO (mesmo arquivo) e só vale para novos contratos depois de publicado.
+    const viewer = await requirePermission("contratos.editar");
+    const { createTemplateVersion, updateTemplateVersionDraft, RASCUNHO_MUDOU } = await import("@/lib/contracts/template-versions");
+    const { getFile } = await import("@/lib/storage");
+    let draft = await prisma.contractTemplateVersion.findFirst({ where: { templateId: id, status: "DRAFT" }, orderBy: { version: "desc" } });
+    // `updatedAt` do rascunho que a tela recebeu ("" = a tela não tinha rascunho). Ausente: sem conferência.
+    const esperado = formData.has("expectedDraftUpdatedAt") ? String(formData.get("expectedDraftUpdatedAt") ?? "") : null;
+    if (esperado === "" && draft) return { ok: false, error: RASCUNHO_MUDOU };
+    if (!draft) {
+      const c = await createTemplateVersion({ template: existing, buffer: await getFile(existing.filePath), fileName: existing.originalFileName, actor: { id: viewer.id, email: viewer.email }, notes: "Ajuste de variáveis" });
+      if (!c.ok) return { ok: false, error: c.error };
+      draft = await prisma.contractTemplateVersion.findFirstOrThrow({ where: { id: c.versionId } });
+    }
+    const atuais = new Set((draft.variables as unknown as TemplateVariable[]).map((v) => v.rawName));
+    if (incoming.length !== atuais.size || incoming.some((v) => !atuais.has(v.rawName))) {
+      return { ok: false, error: `O rascunho v${draft.version} tem outro arquivo — ajuste as variáveis direto nele (Versões do modelo).` };
+    }
+    // Este editor não mexe no texto fixo (Versões do modelo): conserva o do rascunho em vez de apagá-lo.
+    const fixos = new Map((draft.variables as unknown as TemplateVariable[]).map((v) => [v.rawName, v.fixedValue]));
+    const variaveis = incoming.map((v) => (fixos.get(v.rawName) ? { ...v, fixedValue: fixos.get(v.rawName) } : v)) as TemplateVariable[];
+    const u = await updateTemplateVersionDraft(draft.id, { variables: variaveis }, { id: viewer.id, email: viewer.email }, { expectedUpdatedAt: esperado || null });
+    if (!u.ok) return { ok: false, error: u.error };
     revalidateAgency({ contractId: id });
-    return { ok: true, id };
+    return { ok: true, id, updatedAt: u.updatedAt, warning: `Salvo no rascunho v${draft.version}. Publique a versão (Versões do modelo) para usar nos próximos contratos.` };
   } catch (e: any) {
     return { ok: false, error: e?.issues?.[0]?.message ?? e?.message ?? "Falha ao salvar as variáveis." };
   }
@@ -324,8 +338,12 @@ export async function deleteContractTemplate(id: string): Promise<ActionResult> 
         error: "Este modelo já gerou contratos — arquive-o em vez de excluir para manter o histórico.",
       };
     }
+    const versoes = await prisma.contractTemplateVersion.findMany({ where: { templateId: id }, select: { filePath: true } });
+    if (await prisma.contractDocumentVersion.count({ where: { templateId: id } })) {
+      return { ok: false, error: "Este modelo tem documentos no dossiê — arquive-o em vez de excluir." };
+    }
     await prisma.contractTemplate.delete({ where: { id } });
-    await removeFile(existing.filePath);
+    for (const f of new Set([existing.filePath, ...versoes.map((v) => v.filePath)])) await removeFile(f).catch(() => undefined);
     revalidateAgency();
     return { ok: true };
   } catch (e: any) {
@@ -338,28 +356,36 @@ export async function deleteContractTemplate(id: string): Promise<ActionResult> 
 const GenerateSchema = z.object({
   templateId: z.string().min(1, "Selecione o modelo."),
   clientId: z.string().nullable(),
+  caseId: z.string().nullable(),
   name: z.string().trim().min(1, "Informe o nome do contrato gerado."),
-  startDate: z.date().nullable(),
-  dueDay: z.number().int().min(1).max(28).nullable(),
-  values: z.record(z.string()),
+  reason: z.string().trim().max(500).nullable(),
+  values: z.record(z.string(), z.string()),
+  clauseChoices: z.record(z.string(), z.boolean()).default({}),
 });
 
-/** Preenche o modelo e salva o contrato gerado (DOCX novo; o modelo fica intacto). */
-export async function generateContractFromTemplate(formData: FormData): Promise<ActionResult> {
-  await requirePermission("contratos.gerar_contrato");
+/**
+ * Gera o contrato a partir da FICHA (Etapa 1): partes + termos comerciais +
+ * cronograma explícito → DOCX + versão do dossiê. Os valores das variáveis
+ * mapeadas são recalculados no servidor a partir da ficha; o que o navegador
+ * mandar para elas é ignorado. Modelo em rascunho/arquivado não gera.
+ */
+export async function generateContractFromTemplate(
+  formData: FormData
+): Promise<ActionResult & { caseId?: string; blocking?: string[]; versionId?: string; findings?: string[]; conflict?: boolean }> {
+  const viewer = await requirePermission("contratos.gerar_contrato");
   try {
     const parsed = GenerateSchema.parse({
       templateId: String(formData.get("templateId") ?? ""),
       clientId: clean(formData.get("clientId")),
+      caseId: clean(formData.get("caseId")),
       name: String(formData.get("name") ?? "").trim(),
-      startDate: clean(formData.get("startDate"))
-        ? parseDateBR(String(formData.get("startDate")))
-        : null,
-      dueDay: clean(formData.get("dueDay"))
-        ? parseInt(String(formData.get("dueDay")), 10)
-        : null,
+      reason: clean(formData.get("reason")),
       values: JSON.parse(String(formData.get("values") ?? "{}")),
+      clauseChoices: JSON.parse(String(formData.get("clauseChoices") ?? "{}")),
     });
+    const { parsePartiesJson, parseTermsJson } = await import("@/lib/contracts/input");
+    const parties = parsePartiesJson(String(formData.get("parties") ?? "{}"));
+    const terms = parseTermsJson(String(formData.get("terms") ?? "{}"));
 
     const template = await prisma.contractTemplate.findUnique({
       where: { id: parsed.templateId },
@@ -367,25 +393,41 @@ export async function generateContractFromTemplate(formData: FormData): Promise<
     if (!template) return { ok: false, error: "Modelo não encontrado." };
 
     if (parsed.clientId) {
-      const owned = await prisma.client.findUnique({ where: { id: parsed.clientId } });
+      const owned = await prisma.client.findFirst({ where: { id: parsed.clientId }, select: { id: true } });
       if (!owned) return { ok: false, error: "Cliente não encontrado." };
     }
 
-    // Núcleo compartilhado com o formulário público (valida obrigatórios,
-    // preenche o DOCX e cria o registro).
-    const { generateContractCore } = await import("@/lib/services/contract-generation");
-    const result = await generateContractCore({
+    // Preparação simplificada (04/11/2026): base que a tela abriu e revisão do rascunho dela, conferidas na MESMA
+    // transação da versão. Chamadas sem esses campos seguem como antes.
+    const base = formData.has("baseVersionId") ? clean(formData.get("baseVersionId")) : undefined;
+    const revisaoRascunho = formData.has("draftRevision") ? Number(formData.get("draftRevision")) : null;
+    // Versão publicada do modelo que a tela conferiu (R2): outra publicada → nada é gravado.
+    // Vínculo do dossiê que a tela viu ("" = sem vínculo): outra aba vinculou outro cliente → nada é gravado.
+    const vinculoVisto = formData.has("expectedCaseClientId") ? clean(formData.get("expectedCaseClientId")) ?? null : undefined;
+    const modeloConferido = formData.has("expectedTemplateVersionId") ? clean(formData.get("expectedTemplateVersionId")) ?? null : undefined;
+    if (revisaoRascunho != null && (!Number.isInteger(revisaoRascunho) || revisaoRascunho < 0)) return { ok: false, error: "Revisão do rascunho inválida." };
+
+    const { generateCaseDocument } = await import("@/lib/services/contract-generation");
+    const result = await generateCaseDocument({
       template,
-      values: parsed.values,
       name: parsed.name,
       clientId: parsed.clientId,
-      startDate: parsed.startDate,
-      dueDay: parsed.dueDay,
+      caseId: parsed.caseId,
+      parties,
+      terms,
+      freeValues: parsed.values,
+      clauseChoices: parsed.clauseChoices,
+      reason: parsed.reason,
+      actor: { id: viewer.id, email: viewer.email },
+      ...(base !== undefined ? { expectedCurrentVersionId: base } : {}),
+      ...(modeloConferido ? { expectedTemplateVersionId: modeloConferido } : {}),
+      ...(vinculoVisto !== undefined && parsed.caseId ? { expectedCaseClientId: vinculoVisto } : {}),
+      ...(revisaoRascunho != null ? { preparationDraft: { scope: { caseId: parsed.caseId ?? null, templateId: template.id, userId: viewer.id }, expectedRevision: revisaoRascunho } } : {}),
     });
-    if (!result.ok) return result;
+    if (!result.ok) return { ok: false, error: result.error, blocking: result.blocking, ...(result.code === "CONFLICT" ? { conflict: true } : {}) };
 
     revalidateAgency({ clientId: parsed.clientId });
-    return { ok: true, id: result.id };
+    return { ok: true, id: result.id, caseId: result.caseId, versionId: result.versionId, findings: result.findings.filter((f) => f.code !== "CLAUSE_EXCLUDED").map((f) => f.message) };
   } catch (e: any) {
     return { ok: false, error: e?.issues?.[0]?.message ?? e?.message ?? "Falha ao gerar o contrato." };
   }
@@ -453,11 +495,61 @@ export async function setGeneratedContractStatus(
   id: string,
   status: GeneratedContractStatus
 ): Promise<ActionResult> {
-  await requirePermission("contratos.editar");
+  const viewer = await requirePermission("contratos.editar");
   try {
-    const existing = await prisma.generatedContract.findUnique({ where: { id } });
+    const existing = await prisma.generatedContract.findUnique({
+      where: { id },
+      include: { documentVersion: { select: { id: true, caseId: true } } },
+    });
     if (!existing) return { ok: false, error: "Contrato não encontrado." };
-    await prisma.generatedContract.update({ where: { id }, data: { status } });
+    const { canTransitionGenerated, integratedStatusBlock } = await import("@/lib/contracts/status");
+    const integrado = existing.status !== status ? integratedStatusBlock(status, !!existing.documentVersion) : null;
+    if (integrado) return { ok: false, error: integrado };
+    if (!canTransitionGenerated(existing.status, status)) {
+      return {
+        ok: false,
+        error:
+          existing.status === "SIGNED"
+            ? "Contrato assinado não muda de status — só pode ser arquivado."
+            : "Mudança de status não permitida para este contrato.",
+      };
+    }
+    if (existing.status === status) return { ok: true, id };
+
+    const { auditUpdate } = await import("@/lib/audit");
+    await prisma.$transaction(async (tx) => {
+      if (existing.documentVersion) {
+        const caseId = existing.documentVersion.caseId;
+        await tx.$queryRaw`SELECT "id" FROM "ContractCase" WHERE "id" = ${caseId} FOR UPDATE`;
+        const active = await tx.contractSignatureEnvelope.findFirst({ where: { caseId, state: { in: ["PREPARING", "SENT", "PARTIALLY_SIGNED", "NEEDS_ATTENTION"] } }, select: { id: true } });
+        if (active && (status === "ARCHIVED" || status === "CANCELED")) throw new Error("Há um envio em andamento. Cancele e confira o envelope pela etapa Assinatura antes de arquivar o documento.");
+        const current = await tx.generatedContract.findUnique({ where: { id }, select: { status: true } });
+        if (!current || current.status !== existing.status) throw new Error("O documento mudou. Atualize antes de continuar.");
+      }
+      await tx.generatedContract.update({ where: { id }, data: { status } });
+      // Assinatura marcada à mão NÃO é evidência de provedor: o dossiê fica
+      // pendente de reconciliação, nunca FULLY_SIGNED.
+      const caseId = existing.documentVersion?.caseId;
+      if (caseId) {
+        if (status === "SIGNED") {
+          await tx.contractCase.update({ where: { id: caseId }, data: { signatureState: "NEEDS_RECONCILIATION" } });
+        } else if (status === "CANCELED") {
+          await tx.contractCase.update({ where: { id: caseId }, data: { documentState: "CANCELED" } });
+        }
+      }
+      await auditUpdate(
+        tx,
+        "GeneratedContract",
+        id,
+        { status: existing.status },
+        { status },
+        {
+          actorId: viewer.id,
+          actorEmail: viewer.email,
+          reason: status === "SIGNED" ? "Marcado como assinado manualmente (sem evidência do provedor de assinatura)" : null,
+        }
+      );
+    }, { timeout: 15_000, maxWait: 10_000 });
     revalidateAgency({ clientId: existing.clientId });
     return { ok: true, id };
   } catch (e: any) {
@@ -468,8 +560,14 @@ export async function setGeneratedContractStatus(
 export async function deleteGeneratedContract(id: string): Promise<ActionResult> {
   await requirePermission("contratos.excluir");
   try {
-    const existing = await prisma.generatedContract.findUnique({ where: { id } });
+    const existing = await prisma.generatedContract.findUnique({
+      where: { id },
+      include: { documentVersion: { select: { id: true } } },
+    });
     if (!existing) return { ok: false, error: "Contrato não encontrado." };
+    const { deleteBlockReason } = await import("@/lib/contracts/status");
+    const blocked = deleteBlockReason(existing.status, !!existing.documentVersion);
+    if (blocked) return { ok: false, error: blocked };
     await prisma.generatedContract.delete({ where: { id } });
     await removeFile(existing.generatedFilePath);
     revalidateAgency({ clientId: existing.clientId });

@@ -98,7 +98,7 @@ async function currentCacheScope(): Promise<CacheScope> {
   try {
     const { cookies } = await import("next/headers");
     const { SESSION_COOKIE, verifySessionToken } = await import("@/lib/auth/session");
-    const payload = verifySessionToken(cookies().get(SESSION_COOKIE)?.value);
+    const payload = verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
     if (payload) return scopeFromSession(payload);
   } catch {
     /* sem request: segue para o contexto explícito */

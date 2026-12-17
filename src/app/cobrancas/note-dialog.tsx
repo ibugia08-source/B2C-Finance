@@ -134,6 +134,11 @@ export function RescheduleDialog({
             <Label>Novo vencimento *</Label>
             <Input type="date" name="dueDate" required />
           </div>
+          <div>
+            <Label>Motivo</Label>
+            <Input name="reason" placeholder="Obrigatório se for parcela de contrato assinado" />
+            <p className="mt-1 text-xs text-muted-foreground">Em contrato assinado, prorrogar é ajuste operacional registrado: o cronograma assinado não muda.</p>
+          </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

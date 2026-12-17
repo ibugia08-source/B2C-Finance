@@ -18,10 +18,8 @@ export const dynamic = "force-dynamic";
  * Exportação de relatórios (?formato=csv|xlsx) com os MESMOS filtros,
  * colunas e ordenação da tela — a querystring é compartilhada.
  */
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { tipo: string } }
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ tipo: string }> }) {
+  const params = await props.params;
   const user = await getCurrentUser();
   if (!user || !hasPermission(user, "relatorios.exportar")) {
     return NextResponse.json({ error: "Acesso negado" }, { status: 403 });

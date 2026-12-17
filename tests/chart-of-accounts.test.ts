@@ -57,7 +57,7 @@ describe("plano de contas no banco", () => {
 
   beforeAll(async () => {
     const ws = await runWithoutScope(async () =>
-      prisma.workspace.findFirstOrThrow({ select: { id: true } })
+      prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } })
     );
     workspaceId = ws.id;
   });

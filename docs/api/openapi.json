@@ -4,7 +4,7 @@
     "title": "B2C Finance API",
     "version": "1.0.0",
     "summary": "API V1 do B2C Finance: leitura e escritas controladas (contas de serviço com scopes).",
-    "description": "API oficial do B2C Finance para integrações (n8n, agente de WhatsApp).\n\n## Versionamento\nA versão está no caminho: `/api/v1`. Mudanças incompatíveis (remover campo, mudar significado) só em `/api/v2`; campos novos podem surgir na v1 — ignore os que não conhece.\n\n## Autenticação e dono dos dados\n- `Authorization: Bearer YOUR_API_TOKEN` — token de uma **conta de serviço** criada em Configurações → Integrações. Cookie de sessão não vale.\n- O **dono dos dados (ownerId) é inferido da conta de serviço**. A API **não aceita ownerId** em parâmetro, header ou corpo — não há como pedir dados de outro workspace. Registro de outro dono responde 404.\n\n## Scopes\nToda rota exige um scope (`x-required-scope`). Sem ele: 403 `insufficient_scope`. Não existe curinga; exclusões físicas, usuários, permissões e reabertura de competência não são concedíveis. A remoção lógica de uma cobrança não paga do mês tem scope restrito próprio. Scopes: clients.read, clients.create, clients.update, client_status.read, client_status.write, receivables.read, receivables.register_payment, receivables.remove_from_month, expenses.read, expenses.create, expenses.update, expenses.pay, cash.read, upsells.read, upsells.create, upsells.update, dashboard.read, routine.read, routine.write, reports.read, identities.resolve, knowledge.read, agent_actions.manage.\n\n## Status temporal e competências\nO status do cliente tem **vigência** (histórico com início e fim). Listas mostram o status **da competência pedida** — do último dia do mês, ou de hoje no mês corrente. Mudar um cliente para Inativo em outubro **não** altera o que setembro mostra: competências históricas são preservadas. Nunca use o status atual para responder sobre um mês passado.\n\n## Escritas e Idempotency-Key\nA V1 tem escritas CONTROLADAS (cadastro/edição de cliente, status com vigência, pagamento, remoção lógica de uma cobrança não paga do mês, despesa, upsell, rotina). Não há DELETE, reabertura de competência nem gestão de usuários/permissões. Status do cliente nunca muda por PATCH — só por `POST /clients/{id}/status-changes`, com data de vigência. Toda escrita exige o header **`Idempotency-Key`** (1–255 caracteres `A-Z a-z 0-9 . _ : -`; ex.: o id da mensagem do WhatsApp, `wa_message_3EB0C4…`):\n- a mesma integração + a mesma chave executa a operação **uma vez**; a repetição devolve a resposta original com o header `Idempotent-Replayed: true` e `meta.idempotency.replayed = true`;\n- repetir enquanto a primeira ainda roda → 409 `idempotency_in_progress`; mesma chave com outros dados → 422 `idempotency_key_reused`; escrita sem a chave → 400 `idempotency_key_required`;\n- guardam-se sucessos e recusas de regra (422) por 30 dias; erro de servidor libera a chave para nova tentativa.\n\n## Quem está falando (delegação)\nPara agir em nome de uma pessoa (ex.: quem mandou a mensagem no WhatsApp), a integração resolve o número em `POST /integrations/resolve-identity` e manda o `identityId` em `X-B2C-Identity`. A API recorta os scopes pelo RBAC dessa pessoa e a registra como ator. O usuário vem do VÍNCULO cadastrado pelo administrador — nunca de um campo enviado pelo chamador ou pela IA.\n\n## Ações do agente com confirmação\nO agente (Telegram ou WhatsApp) não escreve direto: propõe em `POST /agent/pending-actions` (a API monta a prévia a partir do estado atual e guarda a ação), o usuário confirma — \"SIM <código>\" no WhatsApp, botão Confirmar no Telegram — e a integração chama `POST /agent/pending-actions/{id}/confirm` com `Idempotency-Key: wa:<messageId>:<actionId>` ou `telegram:<update_id>:<actionId>`. A execução usa a rota de escrita oficial, com o RBAC do usuário. Exclusão física, reabertura de competência, permissões, usuários e plano de contas são BLOQUEADOS para o agente.\n\n## Trilha de atividades\nToda chamada (exceto `/health`) fica registrada para o dono do workspace em Configurações → Integrações → Atividades: integração, origem (`X-B2C-Source`), ação, entidade, resultado e requestId — nunca token nem segredo. Consultas ficam 30 dias; ações, 400.\n\n## Contrato\nSucesso: `{ success: true, data, meta: { requestId, generatedAt } }`. Erro: `{ success: false, error: { code, message }, meta: { requestId } }`. Dinheiro em reais (número, 2 casas); datas de calendário `AAAA-MM-DD`; instantes ISO 8601 UTC. Parâmetro desconhecido = 400. 120 req/min por IP."
+    "description": "API oficial do B2C Finance para integrações (n8n, agente de WhatsApp).\n\n## Versionamento\nA versão está no caminho: `/api/v1`. Mudanças incompatíveis (remover campo, mudar significado) só em `/api/v2`; campos novos podem surgir na v1 — ignore os que não conhece.\n\n## Autenticação e dono dos dados\n- `Authorization: Bearer YOUR_API_TOKEN` — token de uma **conta de serviço** criada em Configurações → Integrações. Cookie de sessão não vale.\n- O **dono dos dados (ownerId) é inferido da conta de serviço**. A API **não aceita ownerId** em parâmetro, header ou corpo — não há como pedir dados de outro workspace. Registro de outro dono responde 404.\n\n## Scopes\nToda rota exige um scope (`x-required-scope`). Sem ele: 403 `insufficient_scope`. Não existe curinga; exclusões físicas, usuários, permissões e reabertura de competência não são concedíveis. A remoção lógica de uma cobrança não paga do mês tem scope restrito próprio. Scopes: clients.read, clients.create, clients.update, client_status.read, client_status.write, receivables.read, receivables.register_payment, receivables.remove_from_month, expenses.read, expenses.create, expenses.update, expenses.pay, cash.read, upsells.read, upsells.create, upsells.update, dashboard.read, routine.read, routine.write, reports.read, identities.resolve, knowledge.read, agent_actions.manage, contract_automation.tick, contract_automation.claim_ai, contract_automation.ai_context, contract_automation.ai_result, contract_automation.claim_operation, contract_automation.execute_operation, contract_automation.alert.\n\n## Status temporal e competências\nO status do cliente tem **vigência** (histórico com início e fim). Listas mostram o status **da competência pedida** — do último dia do mês, ou de hoje no mês corrente. Mudar um cliente para Inativo em outubro **não** altera o que setembro mostra: competências históricas são preservadas. Nunca use o status atual para responder sobre um mês passado.\n\n## Escritas e Idempotency-Key\nA V1 tem escritas CONTROLADAS (cadastro/edição de cliente, status com vigência, pagamento, remoção lógica de uma cobrança não paga do mês, despesa, upsell, rotina). Não há DELETE, reabertura de competência nem gestão de usuários/permissões. Status do cliente nunca muda por PATCH — só por `POST /clients/{id}/status-changes`, com data de vigência. Toda escrita exige o header **`Idempotency-Key`** (1–255 caracteres `A-Z a-z 0-9 . _ : -`; ex.: o id da mensagem do WhatsApp, `wa_message_3EB0C4…`):\n- a mesma integração + a mesma chave executa a operação **uma vez**; a repetição devolve a resposta original com o header `Idempotent-Replayed: true` e `meta.idempotency.replayed = true`;\n- repetir enquanto a primeira ainda roda → 409 `idempotency_in_progress`; mesma chave com outros dados → 422 `idempotency_key_reused`; escrita sem a chave → 400 `idempotency_key_required`;\n- guardam-se sucessos e recusas de regra (422) por 30 dias; erro de servidor libera a chave para nova tentativa.\n\n## Quem está falando (delegação)\nPara agir em nome de uma pessoa (ex.: quem mandou a mensagem no WhatsApp), a integração resolve o número em `POST /integrations/resolve-identity` e manda o `identityId` em `X-B2C-Identity`. A API recorta os scopes pelo RBAC dessa pessoa e a registra como ator. O usuário vem do VÍNCULO cadastrado pelo administrador — nunca de um campo enviado pelo chamador ou pela IA.\n\n## Ações do agente com confirmação\nO agente (Telegram ou WhatsApp) não escreve direto: propõe em `POST /agent/pending-actions` (a API monta a prévia a partir do estado atual e guarda a ação), o usuário confirma — \"SIM <código>\" no WhatsApp, botão Confirmar no Telegram — e a integração chama `POST /agent/pending-actions/{id}/confirm` com `Idempotency-Key: wa:<messageId>:<actionId>` ou `telegram:<update_id>:<actionId>`. A execução usa a rota de escrita oficial, com o RBAC do usuário. Exclusão física, reabertura de competência, permissões, usuários e plano de contas são BLOQUEADOS para o agente.\n\n## Automação de contratos (n8n)\n`/contract-automation/*` é a fila que os workflows de contratos consomem: o Finance guarda tarefas, versões e decisões; o n8n reserva uma tarefa por execução e devolve o resultado. Reserva com prazo e token opaco (fencing), idempotência por chave e por operação de negócio, resultado ambíguo vira conciliação. Nenhum scope de automação aprova, envia ou cancela contrato — isso é sempre humano.\n\n## Trilha de atividades\nToda chamada (exceto `/health`) fica registrada para o dono do workspace em Configurações → Integrações → Atividades: integração, origem (`X-B2C-Source`), ação, entidade, resultado e requestId — nunca token nem segredo. Consultas ficam 30 dias; ações, 400.\n\n## Contrato\nSucesso: `{ success: true, data, meta: { requestId, generatedAt } }`. Erro: `{ success: false, error: { code, message }, meta: { requestId } }`. Dinheiro em reais (número, 2 casas); datas de calendário `AAAA-MM-DD`; instantes ISO 8601 UTC. Parâmetro desconhecido = 400. 120 req/min por IP."
   },
   "servers": [
     {
@@ -56,6 +56,10 @@
     {
       "name": "Agente",
       "description": "Escritas do agente com prévia e confirmação do usuário (PendingAction)."
+    },
+    {
+      "name": "Automação de contratos",
+      "description": "Fila Finance ↔ n8n: agenda, reserva, contexto/resultado de IA e operações."
     }
   ],
   "security": [
@@ -71,7 +75,7 @@
           "Sistema"
         ],
         "summary": "Saúde da API e da credencial",
-        "description": "\n\n**Scope:** nenhum (qualquer token válido).",
+        "description": "`environment` é o ambiente EFETIVO (local | staging | production): homologação só aparece com a configuração explícita dos recursos autorizados.\n\n**Scope:** nenhum (qualquer token válido).",
         "security": [
           {
             "bearerAuth": []
@@ -119,12 +123,20 @@
                         },
                         "database": {
                           "type": "string"
+                        },
+                        "environment": {
+                          "enum": [
+                            "local",
+                            "staging",
+                            "production"
+                          ]
                         }
                       },
                       "required": [
                         "status",
                         "apiVersion",
-                        "database"
+                        "database",
+                        "environment"
                       ]
                     },
                     "meta": {
@@ -142,7 +154,8 @@
                   "data": {
                     "status": "ok",
                     "apiVersion": "v1",
-                    "database": "ok"
+                    "database": "ok",
+                    "environment": "production"
                   },
                   "meta": {
                     "requestId": "n8n-exec-4812",
@@ -5579,6 +5592,1099 @@
           }
         }
       }
+    },
+    "/contract-automation/tick": {
+      "post": {
+        "operationId": "contractAutomationTick",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Agenda: recuperar tarefas vencidas e liberar etapas",
+        "description": "Curto. Recupera leases vencidos (operação externa em voo vira NEEDS_RECONCILIATION — nunca repetição cega), encerra tarefas de versão substituída e, se a automação estiver LIGADA no workspace (feature flag `contract_automation`, padrão desligada), transforma fatos da outbox em tarefas. Não chama IA, não envia mensagem, não faz polling de provedor.\n\n**Scope obrigatório:** `contract_automation.tick`. **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": [
+              "contract_automation.tick"
+            ]
+          }
+        ],
+        "x-required-scope": "contract_automation.tick",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": "1",
+                    "description": "Versão do protocolo Finance ↔ n8n."
+                  },
+                  "executionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "protocolVersion",
+                  "executionId"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "protocolVersion": "1",
+                "executionId": "4821"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enqueued": {
+                          "type": "integer"
+                        },
+                        "recovered": {
+                          "type": "integer"
+                        },
+                        "pausedConnections": {
+                          "type": "integer"
+                        },
+                        "stale": {
+                          "type": "integer"
+                        },
+                        "automationEnabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enqueued",
+                        "recovered",
+                        "pausedConnections",
+                        "stale",
+                        "automationEnabled"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/contract-automation/tasks/claim": {
+      "post": {
+        "operationId": "contractAutomationClaim",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Reservar uma tarefa (ou nenhuma)",
+        "description": "Canal `AI` exige `contract_automation.claim_ai`; `OPERATION` exige `contract_automation.claim_operation`. Atômico: dois workers nunca recebem a mesma tarefa. A mesma Idempotency-Key (workflow+execução+canal) devolve a MESMA reserva — nunca outra tarefa. `data.task = null` quando não há trabalho.\n\n**Scope pelo canal** (ver acima). **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-scope": null,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": "1",
+                    "description": "Versão do protocolo Finance ↔ n8n."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "AI",
+                      "OPERATION"
+                    ]
+                  },
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "leaseSeconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 900
+                  }
+                },
+                "required": [
+                  "protocolVersion",
+                  "channel",
+                  "executionId",
+                  "leaseSeconds"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "protocolVersion": "1",
+                "channel": "AI",
+                "executionId": "4821",
+                "leaseSeconds": 600
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                                },
+                                "channel": {
+                                  "type": "string",
+                                  "enum": [
+                                    "AI",
+                                    "OPERATION"
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "description": "Perfil de IA ou operação do catálogo fechado.",
+                                  "enum": [
+                                    "extractor",
+                                    "drafter",
+                                    "commercial_reviewer",
+                                    "risk_reviewer",
+                                    "editor",
+                                    "final_reviewer",
+                                    "forms_sync_page",
+                                    "drive_ensure_folder",
+                                    "document_render_submit",
+                                    "document_render_collect",
+                                    "drive_archive_artifact",
+                                    "clicksign_create_envelope",
+                                    "clicksign_add_document",
+                                    "clicksign_add_signer",
+                                    "clicksign_add_requirement",
+                                    "clicksign_activate",
+                                    "clicksign_notify",
+                                    "clicksign_process_event",
+                                    "clicksign_collect_artifacts",
+                                    "finance_link_schedule",
+                                    "legal_research"
+                                  ]
+                                },
+                                "caseId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "versionId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "leaseToken": {
+                                  "type": "string",
+                                  "description": "Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.",
+                                  "minLength": 16,
+                                  "maxLength": 200
+                                },
+                                "leaseExpiresAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "attempt": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "channel",
+                                "kind",
+                                "caseId",
+                                "versionId",
+                                "leaseToken",
+                                "leaseExpiresAt",
+                                "attempt"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "task"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/contract-automation/tasks/{id}/ai-context": {
+      "post": {
+        "operationId": "contractAutomationAiContext",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Pacote autorizado para a Responses API",
+        "description": "O backend monta o pedido inteiro: modelo da lista permitida (gpt-6.1-sol, gpt-6-astra), prompt versionado do perfil, fontes delimitadas com dados pessoais mascarados e o schema estrito como objeto; `store: false`, sem ferramentas. Acima de 200.000 caracteres → 422 `context_too_large` (nunca truncamento silencioso).\n\n**Scope obrigatório:** `contract_automation.ai_context`. **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": [
+              "contract_automation.ai_context"
+            ]
+          }
+        ],
+        "x-required-scope": "contract_automation.ai_context",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id da tarefa reservada.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": "1",
+                    "description": "Versão do protocolo Finance ↔ n8n."
+                  },
+                  "leaseToken": {
+                    "type": "string",
+                    "description": "Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.",
+                    "minLength": 16,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "protocolVersion",
+                  "leaseToken"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "protocolVersion": "1",
+                "leaseToken": "lt_…"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "contextHash": {
+                          "type": "string"
+                        },
+                        "promptVersion": {
+                          "type": "string"
+                        },
+                        "versionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "request": {
+                          "type": "object",
+                          "properties": {},
+                          "required": [],
+                          "additionalProperties": true,
+                          "description": "Corpo pronto para POST https://api.openai.com/v1/responses."
+                        }
+                      },
+                      "required": [
+                        "contextHash",
+                        "promptVersion",
+                        "versionId",
+                        "request"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/contract-automation/tasks/{id}/ai-result": {
+      "post": {
+        "operationId": "contractAutomationAiResult",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Devolver o resultado do agente",
+        "description": "Valida lease, `contextHash`, versão, schema inteiro, perfil, fontes e citações literais, caminhos de campo e `beforeValue`. Saída inválida → nova tentativa limitada ou fila de atenção; recusa/incompleta → nunca sucesso. Versão substituída → 409 `stale_version` (custo registrado, versão atual intocada). `readyForHumanReview` nunca é aprovação.\n\n**Scope obrigatório:** `contract_automation.ai_result`. **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": [
+              "contract_automation.ai_result"
+            ]
+          }
+        ],
+        "x-required-scope": "contract_automation.ai_result",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id da tarefa reservada.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "leaseToken": {
+                    "type": "string",
+                    "description": "Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.",
+                    "minLength": 16,
+                    "maxLength": 200
+                  },
+                  "contextHash": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "responseId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "providerStatus": {
+                    "type": "string",
+                    "enum": [
+                      "completed",
+                      "failed",
+                      "incomplete",
+                      "refused"
+                    ]
+                  },
+                  "output": {
+                    "oneOf": [
+                      {
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "usage": {
+                    "oneOf": [
+                      {
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "failureCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "leaseToken",
+                  "contextHash",
+                  "responseId",
+                  "providerStatus",
+                  "output",
+                  "usage",
+                  "failureCode"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "leaseToken": "lt_…",
+                "contextHash": "…",
+                "responseId": "resp_123",
+                "providerStatus": "completed",
+                "output": {},
+                "usage": null,
+                "failureCode": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "taskState": {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED",
+                            "RETRY_SCHEDULED",
+                            "NEEDS_ATTENTION",
+                            "STALE"
+                          ]
+                        },
+                        "caseId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nextStep": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "taskState",
+                        "caseId",
+                        "nextStep"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/contract-automation/tasks/{id}/execute": {
+      "post": {
+        "operationId": "contractAutomationExecute",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Executar o passo reservado",
+        "description": "Executa só o `kind` gravado na tarefa, um passo externo com checkpoint (ContractProviderOperation). Timeout ambíguo → NEEDS_RECONCILIATION, sem repetição automática — exceto `forms_sync_page`, `drive_ensure_folder` e `drive_archive_artifact` (Google, Etapa 3), que conferem o efeito no Google pelo ID pré-alocado/deduplicação antes de escrever e por isso voltam para `RETRY_SCHEDULED` (com limite). Operações de assinatura conferem a autorização humana vigente em cada passo (inválida → `NEEDS_ATTENTION`/`APPROVAL_REQUIRED`). Todos os kinds têm adaptador (Etapas 3–8); `finance_link_schedule` só prepara a proposta de conciliação. A resposta traz `environment` (local | staging | production) para o workflow travar se falar com o ambiente errado.\n\n**Scope obrigatório:** `contract_automation.execute_operation`. **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": [
+              "contract_automation.execute_operation"
+            ]
+          }
+        ],
+        "x-required-scope": "contract_automation.execute_operation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id da tarefa reservada.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": "1",
+                    "description": "Versão do protocolo Finance ↔ n8n."
+                  },
+                  "leaseToken": {
+                    "type": "string",
+                    "description": "Token opaco da reserva (devolvido pelo claim). Nunca registrado em log.",
+                    "minLength": 16,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "protocolVersion",
+                  "leaseToken"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "protocolVersion": "1",
+                "leaseToken": "lt_…"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "taskState": {
+                          "type": "string",
+                          "enum": [
+                            "COMPLETED",
+                            "WAITING_EXTERNAL",
+                            "NEEDS_RECONCILIATION",
+                            "RETRY_SCHEDULED",
+                            "NEEDS_ATTENTION"
+                          ]
+                        },
+                        "caseId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "taskState",
+                        "caseId"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/contract-automation/alerts": {
+      "post": {
+        "operationId": "contractAutomationAlert",
+        "tags": [
+          "Automação de contratos"
+        ],
+        "summary": "Registrar alerta interno de falha do workflow",
+        "description": "Acionado pelo workflow de erro do n8n (Etapa 9A). Só códigos — workflow, nó, código do erro, status HTTP e ambiente declarado; nenhum texto livre, payload, documento, CPF ou token. Registrado na trilha de atividades da API. Responde se o ambiente declarado bate com o do Finance.\n\n**Scope obrigatório:** `contract_automation.alert`. **Idempotency-Key obrigatória.** Sem `X-B2C-Identity`: a automação não age em nome de pessoa e nunca aprova nem envia contrato. Corpo estrito: campo desconhecido (URL, ferramenta, SQL, ownerId) = 400.",
+        "security": [
+          {
+            "bearerAuth": [
+              "contract_automation.alert"
+            ]
+          }
+        ],
+        "x-required-scope": "contract_automation.alert",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Source"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": "1",
+                    "description": "Versão do protocolo Finance ↔ n8n."
+                  },
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "workflow": {
+                    "type": "string",
+                    "enum": [
+                      "agenda",
+                      "agentes",
+                      "operacoes"
+                    ]
+                  },
+                  "node": {
+                    "type": "string"
+                  },
+                  "errorCode": {
+                    "type": "string"
+                  },
+                  "httpStatus": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": [
+                      "homologacao",
+                      "producao"
+                    ]
+                  }
+                },
+                "required": [
+                  "protocolVersion",
+                  "executionId",
+                  "workflow",
+                  "node",
+                  "errorCode",
+                  "httpStatus",
+                  "environment"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "protocolVersion": "1",
+                "executionId": "123",
+                "workflow": "operacoes",
+                "node": "Executar passo idempotente no Finance",
+                "errorCode": "HTTP_409",
+                "httpStatus": 409,
+                "environment": "homologacao"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Mesmo valor de meta.requestId."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "recorded": {
+                          "type": "string"
+                        },
+                        "environment": {
+                          "type": "string"
+                        },
+                        "environmentMatches": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "recorded",
+                        "environment",
+                        "environmentMatches"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`lease_conflict` (reserva inválida ou substituída — worker antigo não conclui), `lease_expired`, `stale_version` (versão substituída: tarefa encerrada como STALE, nada é aplicado), `channel_mismatch`, `context_mismatch`, `result_conflict` (mesmo responseId/contextHash com conteúdo diferente do resultado já recebido: o primeiro é mantido) ou `idempotency_in_progress`. Reentrega do MESMO resultado lógico responde 200 com `duplicate: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5779,7 +6885,15 @@
                   "identity_not_found",
                   "invalid_identity",
                   "user_forbidden",
-                  "agency_scope_not_supported"
+                  "agency_scope_not_supported",
+                  "protocol_unsupported",
+                  "lease_conflict",
+                  "lease_expired",
+                  "stale_version",
+                  "channel_mismatch",
+                  "context_mismatch",
+                  "context_too_large",
+                  "result_conflict"
                 ]
               },
               "message": {
@@ -8864,7 +9978,14 @@
                 "reports.read",
                 "identities.resolve",
                 "knowledge.read",
-                "agent_actions.manage"
+                "agent_actions.manage",
+                "contract_automation.tick",
+                "contract_automation.claim_ai",
+                "contract_automation.ai_context",
+                "contract_automation.ai_result",
+                "contract_automation.claim_operation",
+                "contract_automation.execute_operation",
+                "contract_automation.alert"
               ]
             },
             "description": "Scopes da integração ∩ RBAC do usuário: o que ela pode fazer POR ele."
@@ -9258,7 +10379,14 @@
                 "reports.read",
                 "identities.resolve",
                 "knowledge.read",
-                "agent_actions.manage"
+                "agent_actions.manage",
+                "contract_automation.tick",
+                "contract_automation.claim_ai",
+                "contract_automation.ai_context",
+                "contract_automation.ai_result",
+                "contract_automation.claim_operation",
+                "contract_automation.execute_operation",
+                "contract_automation.alert"
               ]
             }
           }
@@ -9605,6 +10733,46 @@
           "write": true
         }
       ]
+    },
+    {
+      "group": "Automação de contratos (n8n)",
+      "scopes": [
+        {
+          "scope": "contract_automation.tick",
+          "description": "Agendar etapas e recuperar tarefas vencidas",
+          "write": true
+        },
+        {
+          "scope": "contract_automation.claim_ai",
+          "description": "Reservar tarefa de IA",
+          "write": true
+        },
+        {
+          "scope": "contract_automation.ai_context",
+          "description": "Obter o pacote de contexto autorizado da tarefa de IA",
+          "write": false
+        },
+        {
+          "scope": "contract_automation.ai_result",
+          "description": "Devolver o resultado da tarefa de IA (validado pelo Finance)",
+          "write": true
+        },
+        {
+          "scope": "contract_automation.claim_operation",
+          "description": "Reservar operação de integração",
+          "write": true
+        },
+        {
+          "scope": "contract_automation.execute_operation",
+          "description": "Executar o passo reservado (o Finance decide o que roda)",
+          "write": true
+        },
+        {
+          "scope": "contract_automation.alert",
+          "description": "Registrar alerta interno de falha do workflow (só códigos, sem dados pessoais)",
+          "write": true
+        }
+      ]
     }
   ],
   "x-forbidden-scopes": [
@@ -9615,6 +10783,9 @@
     "competences.reopen",
     "payments.delete",
     "expenses.delete",
-    "chart_of_accounts.manage"
+    "chart_of_accounts.manage",
+    "contracts.approve",
+    "contracts.send",
+    "contract_automation.approve"
   ]
 }

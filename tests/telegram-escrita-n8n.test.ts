@@ -222,6 +222,47 @@ describe("Telegram · agente com escrita (workflow)", () => {
     expect(dup.toast).toBe("Essa ação já foi processada.");
   });
 
+  it("pedido de dois pagamentos retoma o segundo somente após o primeiro ser confirmado", async () => {
+    const estatico: any = {};
+    const m = { authorized: true, identityId: "identidade-1", chatId: 9, fromId: "123", tipo: "text", comando: null, allowedTools: ["registrar_pagamento"] };
+    await rodar("Roteiro da mensagem", [{ ...m, text: "O cliente RI IMPOORTS e RL Relógios pagaram" }], {}, estatico);
+    expect(estatico.telegramLotesPagamento["identidade-1"].names).toEqual(["RI IMPOORTS", "RL Relógios"]);
+
+    const ctx = { chatId: 9, identityId: "identidade-1", messageId: "tg:9:3", pedido: "O valor padrão para ambos", output: "Preparei a confirmação." };
+    await rodar("Interpretar resposta do agente", [{ success: true, data: [{ actionId: "a1", status: "PENDING", operation: "payments.register", message: "Prévia de RI Impoorts" }] }], { "Juntar resposta e contexto": [ctx] }, estatico);
+    expect(estatico.telegramLotesPagamento["identidade-1"].actionId).toBe("a1");
+    estatico.telegramLotesPagamento["identidade-1"].actionId = null;
+    await rodar("Interpretar resposta do agente", [{ success: true, data: [{ actionId: "a1", status: "PENDING", operation: "payments.register", message: "Prévia de RI Impoorts" }] }], { "Juntar resposta e contexto": [{ ...ctx, pedido: "ontem" }] }, estatico);
+    expect(estatico.telegramLotesPagamento["identidade-1"].actionId).toBe("a1");
+
+    const botao = { actionId: "a1", identityId: "identidade-1", decisao: "confirmar", chatId: 9, callbackQueryId: "q1", callbackMessageId: 88, preview: "RI Impoorts" };
+    const [feito] = await rodar("Resultado da ação", [{ success: true, data: { status: "EXECUTED", operation: "payments.register", summary: { label: "RI Impoorts" }, message: "✅ Pagamento registrado." } }], { "Decidir botão": [botao] }, estatico);
+    expect(feito.proximoPagamento).toContain("RL Relógios");
+    expect(feito.proximoPagamento).toContain("data do pagamento");
+    expect(estatico.telegramLotesPagamento["identidade-1"]).toBeUndefined();
+    expect(prox(wf, "Resultado da ação")).toContain("Há outro pagamento pedido?");
+    expect(prox(wf, "Há outro pagamento pedido?", 0)).toEqual(["Formatar para o Telegram"]);
+    const [mensagem] = await rodar("Formatar para o Telegram", [feito]);
+    expect(mensagem.text).toContain("RL Relógios");
+
+    const [repetido] = await rodar("Resultado da ação", [{ success: true, data: { status: "EXECUTED", operation: "payments.register", summary: { label: "RI Impoorts" } } }], { "Decidir botão": [botao] }, estatico);
+    expect(repetido.proximoPagamento).toBeNull();
+  });
+
+  it("cancelamento, falha e pagamento sem lote não anunciam próximo cliente", async () => {
+    const botao = { actionId: "a1", identityId: "identidade-1", decisao: "confirmar", chatId: 9, callbackQueryId: "q1", callbackMessageId: 88 };
+    const semLote = await rodar("Resultado da ação", [{ success: true, data: { status: "EXECUTED", operation: "payments.register" } }], { "Decidir botão": [botao] }, {});
+    expect(semLote[0].proximoPagamento).toBeNull();
+    for (const resultado of [
+      { success: true, data: { status: "CANCELLED", operation: "payments.register" } },
+      { success: false, error: { code: "state_changed" } },
+    ]) {
+      const estatico: any = { telegramLotesPagamento: { "identidade-1": { names: ["RI Impoorts", "RL Relógios"], chatId: 9, actionId: "a1", expiresAt: Date.now() + 10000 } } };
+      const [saida] = await rodar("Resultado da ação", [resultado], { "Decidir botão": [botao] }, estatico);
+      expect(saida.proximoPagamento).toBeNull();
+    }
+  });
+
   it("roteiro: /help com exemplos de escrita, /status sem segredos, 'sim' digitado não vai para a IA", async () => {
     const base = { authorized: true, userName: "Israel", roleLabel: "Administrador", fromId: "1", tipo: "text", allowedTools: ["consultar_caixa", "registrar_pagamento"] };
     const [help] = await rodar("Roteiro da mensagem", [{ ...base, comando: "/help", text: "/help" }]);
@@ -299,6 +340,16 @@ describe("Telegram · agente com escrita (workflow)", () => {
     expect(t.output).toContain("Nada foi alterado");
     const [normal] = await rodar("Interpretar resposta do agente", [{ success: true, data: [] }], { "Juntar resposta e contexto": [{ ...ctx, output: "Encontrei dois clientes. Qual deles?" }] });
     expect(normal.output).toBe("Encontrei dois clientes. Qual deles?");
+    const [semBotoes] = await rodar("Interpretar resposta do agente", [{ success: true, data: [] }], { "Juntar resposta e contexto": [{ ...ctx, output: "Preparei o registro dos pagamentos para ambos os clientes. Deseja registrar esses pagamentos? Toque em Confirmar ou Cancelar." }] });
+    expect(semBotoes).toMatchObject({ comPrevia: false });
+    expect(semBotoes.output).toContain("Nada foi alterado");
+    expect(semBotoes.output).not.toMatch(/Toque em Confirmar|Cancelar/);
+    const [falsaExecucao] = await rodar("Interpretar resposta do agente", [{ success: true, data: [] }], { "Juntar resposta e contexto": [{ ...ctx, output: "Registrei o pagamento." }] });
+    expect(falsaExecucao.output).toContain("Nada foi alterado");
+    expect(no(wf, "Interpretar resposta do agente").parameters.jsCode).not.toContain("\b");
+    const prompt = no(wf, "AI Agent B2C Finance (Telegram)").parameters.options.systemMessage as string;
+    expect(prompt).toContain("UMA ação pendente por usuário e canal");
+    expect(prompt).toContain("pagamentos de Natto e Noz");
   });
 
   it("prompt: base + escrita, confirmação por botões no Telegram, regras de status temporal e bloqueio", () => {

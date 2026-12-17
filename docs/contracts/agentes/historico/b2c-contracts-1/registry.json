@@ -1,0 +1,22 @@
+{
+  "version": "b2c-contracts-1",
+  "schemaFile": "output.schema.json",
+  "defaultModel": "gpt-6.1-sol",
+  "defaultReasoning": "medium",
+  "advancedReviewModel": "gpt-6-astra",
+  "advancedReviewReasoning": "high",
+  "maxOutputTokens": 10000,
+  "maxSerializedRequestCharacters": 200000,
+  "maxAutomaticCorrectionsPerStage": 2,
+  "store": false,
+  "profiles": [
+    { "id": "extractor", "promptFile": "extractor.md", "mayExtract": true, "mayProposeChanges": false },
+    { "id": "drafter", "promptFile": "drafter.md", "mayExtract": false, "mayProposeChanges": true },
+    { "id": "commercial_reviewer", "promptFile": "commercial_reviewer.md", "mayExtract": false, "mayProposeChanges": false },
+    { "id": "risk_reviewer", "promptFile": "risk_reviewer.md", "mayExtract": false, "mayProposeChanges": false },
+    { "id": "editor", "promptFile": "editor.md", "mayExtract": false, "mayProposeChanges": true },
+    { "id": "final_reviewer", "promptFile": "final_reviewer.md", "mayExtract": false, "mayProposeChanges": false }
+  ],
+  "forbiddenCapabilities": ["approve", "send_signature", "cancel_signature", "register_payment", "delete", "change_permissions", "execute_sql", "execute_shell"],
+  "deploymentStatus": "SPECIFIED_NOT_CONNECTED"
+}

@@ -278,6 +278,8 @@ export async function settleBillingPayment(
             clientId: billing.clientId,
             id: { not: billing.id },
             status: { in: [...BILLING_OPEN_STATUSES] },
+            // Etapa 9A: excedente nunca cruza teste × real (mesma marca da cobrança paga).
+            isTest: (billing as { isTest?: boolean }).isTest ?? false,
           },
           orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
         });
@@ -367,7 +369,9 @@ export async function settleBillingPayment(
       // Razão: hoje a bandeira ledger_enabled está DESLIGADA, então o motor
       // valida a regra e não escreve. Ligar é a F1.6 — e quando ligar, o
       // lançamento já nasce dentro desta transação.
-      const contabil = await post(
+      // Etapa 9A: pagamento de cobrança SINTÉTICA (isTest) não posta no razão nem avisa o CRM.
+      const sintetico = billing.isTest === true;
+      const contabil = sintetico ? { ok: true as const } : await post(
         {
           eventType: "CUSTOMER_PAYMENT_RECEIVED",
           sourceType: "Payment",
@@ -389,7 +393,7 @@ export async function settleBillingPayment(
         ctx
       );
 
-      await publish(tx as any, {
+      if (!sintetico) await publish(tx as any, {
         workspaceId,
         eventType: "pagamento.registrado",
         channel: "crm",

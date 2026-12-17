@@ -66,7 +66,8 @@ function statusVariant(s: string): any {
   return "secondary";
 }
 
-export default async function ReceitasPage({ searchParams }: { searchParams: Search }) {
+export default async function ReceitasPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   await requirePagePermission("receitas.visualizar");
   // Padrão planilha: a tela sempre olha UMA competência (default = mês atual).
   const now = new Date();

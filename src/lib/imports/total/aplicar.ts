@@ -800,7 +800,7 @@ async function aplicarLinhaMensal(ctx: {
       revenueType,
       status: { not: "CANCELED" },
     },
-    select: { id: true, status: true, amount: true, paidTotal: true },
+    select: { id: true, status: true, amount: true, paidTotal: true, contractObligationKey: true },
   });
 
   let billingId: string;
@@ -836,7 +836,9 @@ async function aplicarLinhaMensal(ctx: {
   } else {
     billingId = existente.id;
     if (linha.status.tipo === "REMOVIDO") {
-      if (n(existente.paidTotal) > 0) {
+      if (existente.contractObligationKey) {
+        revisao = "planilha diz Removido, mas a cobrança é parcela de contrato ASSINADO — cancelamento só por decisão explícita no dossiê";
+      } else if (n(existente.paidTotal) > 0) {
         revisao = "planilha diz Removido, mas a cobrança tem pagamento — nada foi cancelado";
       } else if (existente.status !== "CANCELED") {
         await prisma.billing.update({
@@ -852,6 +854,8 @@ async function aplicarLinhaMensal(ctx: {
     } else if (existente.status === "PAID") {
       if (Math.abs(n(existente.amount) - amount) > 0.005)
         revisao = `cobrança já QUITADA com valor ${n(existente.amount).toFixed(2)} ≠ planilha ${amount.toFixed(2)} — dinheiro pago nunca é reescrito`;
+    } else if (Math.abs(n(existente.amount) - amount) > 0.005 && existente.contractObligationKey) {
+      revisao = `cobrança é parcela de contrato ASSINADO (valor ${n(existente.amount).toFixed(2)} ≠ planilha ${amount.toFixed(2)}) — não reescrita pela importação`;
     } else if (Math.abs(n(existente.amount) - amount) > 0.005) {
       await prisma.billing.update({
         where: { id: existente.id },

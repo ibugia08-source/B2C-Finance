@@ -109,8 +109,9 @@ function validar(arquivo, tipos) {
   return problemas;
 }
 
-const pasta = path.join(__dirname, "..", "workflows");
-const arquivos = fs.readdirSync(pasta).filter((f) => f.endsWith(".json")).map((f) => path.join(pasta, f));
+// Etapa 9A: também os workflows de contratos (base e homologação).
+const pastas = ["workflows", "contracts", path.join("contracts", "homologacao")].map((d) => path.join(__dirname, "..", d)).filter((d) => fs.existsSync(d));
+const arquivos = pastas.flatMap((pasta) => fs.readdirSync(pasta).filter((f) => f.endsWith(".json")).map((f) => path.join(pasta, f)));
 const usados = new Set(
   arquivos.flatMap((a) => JSON.parse(fs.readFileSync(a, "utf8")).nodes.flatMap((n) => [n.type, n.type.replace(/Tool$/, "")]))
 );

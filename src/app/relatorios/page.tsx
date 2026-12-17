@@ -10,11 +10,11 @@ import { clientesAtivosDoMes, pagouFaltaDoMes } from "@/lib/services/listas-do-m
 import { parseMonthParam } from "@/lib/format";
 import { mesCivilAtual } from "@/lib/civil-date";
 
-export default async function RelatoriosPage({
-  searchParams = {},
-}: {
-  searchParams?: { mes?: string };
+export default async function RelatoriosPage(props: {
+  searchParams?: Promise<{ mes?: string }>;
 }) {
+  // Next 15: searchParams é assíncrono.
+  const searchParams = (await props.searchParams) ?? {};
   const viewer = await requirePagePermission("relatorios.visualizar");
   // Só lista o que o usuário pode abrir (permissão por relatório).
   const visiveis = REPORTS.filter((r) => canViewReport(viewer, r));

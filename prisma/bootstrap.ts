@@ -58,6 +58,14 @@ export async function bootstrap() {
           ].join("\n")
         );
       }
+      // Nunca redefine usuário existente (9B.1): se o e-mail já é de alguém,
+      // para aqui em vez de promover, trocar senha ou falhar no meio.
+      const dono = await prisma.user.findFirst({ where: { email: ADMIN.email }, select: { id: true } });
+      if (dono) {
+        throw new Error(
+          `ADMIN_EMAIL (${ADMIN.email}) já pertence a um usuário que não é ADMIN. Nada foi alterado: escolha outro e-mail ou promova o usuário pela tela, com auditoria.`
+        );
+      }
       admin = await prisma.user.create({
         data: {
           name: ADMIN.name,

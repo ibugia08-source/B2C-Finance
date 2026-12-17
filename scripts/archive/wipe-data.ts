@@ -18,7 +18,7 @@ loadEnv();
 const KEEP = new Set(["User", "_prisma_migrations"]);
 
 async function main() {
-  assertDestructiveAllowed({ script: "scripts/wipe-data.ts", allowEnvs: ["local", "staging"] });
+  assertDestructiveAllowed({ script: "scripts/wipe-data.ts", kind: "apaga" });
   if (!process.argv.includes("--confirmar")) {
     console.error("Passe --confirmar para executar a limpeza (irreversível).");
     process.exit(1);

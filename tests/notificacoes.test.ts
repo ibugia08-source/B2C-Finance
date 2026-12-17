@@ -20,13 +20,15 @@ const HOJE = new Date(2027, 7, 26); // dia 26: liga também "avaliação pendent
 
 describe("F1.19 — central de notificações", () => {
   let dono: TestOwner;
+  let outro: TestOwner;
   let donoAnteriorDoWorkspace: string | null = null;
 
   beforeAll(async () => {
     dono = await createOwner();
+    outro = await createOwner();
     // O gerador lê os dados do DONO DO WORKSPACE (mesmo caminho dos webhooks).
     await runWithoutScope(async () => {
-      const ws = await prisma.workspace.findFirstOrThrow({ select: { id: true, ownerId: true } });
+      const ws = await prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, ownerId: true } });
       donoAnteriorDoWorkspace = ws.ownerId;
       await prisma.workspace.update({ where: { id: ws.id }, data: { ownerId: dono.id } });
     });
@@ -34,13 +36,14 @@ describe("F1.19 — central de notificações", () => {
   afterAll(async () => {
     await runWithoutScope(async () => {
       await prisma.notification.deleteMany({});
-      const ws = await prisma.workspace.findFirstOrThrow({ select: { id: true } });
+      const ws = await prisma.workspace.findFirstOrThrow({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
       await prisma.workspace.update({
         where: { id: ws.id },
         data: { ownerId: donoAnteriorDoWorkspace },
       });
     });
     await destroyOwner(dono);
+    await destroyOwner(outro);
   });
 
   it("gerar duas vezes no mesmo dia AGRUPA — uma linha por assunto, contagem viva", async () => {
@@ -72,6 +75,10 @@ describe("F1.19 — central de notificações", () => {
     expect(linhas).toHaveLength(1);
     expect(linhas[0].count).toBe(2);
     expect(linhas[0].detail).toMatch(/2 em aberto/);
+  });
+
+  it("não revela avisos financeiros para administradores de outra conta", async () => {
+    expect((await notificacoesDe(outro.id)).lista).toEqual([]);
   });
 
   it("marcar lida respeita o destinatário; a lista separa resumo de principal", async () => {

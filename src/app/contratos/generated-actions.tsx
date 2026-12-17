@@ -10,13 +10,20 @@ import {
   deleteGeneratedContract,
 } from "@/lib/actions/contract-templates";
 import { GENERATED_STATUS_LABEL } from "./_meta";
+import { allowedGeneratedTransitions, type GeneratedStatus } from "@/lib/contracts/status";
 import { Download, Trash2 } from "lucide-react";
 
-/** Ações de um contrato gerado: baixar DOCX, mudar status, excluir. */
+/**
+ * Ações de um contrato gerado: baixar DOCX, mudar status, excluir.
+ * Documento do fluxo integrado (versão de dossiê): "Enviado"/"Assinado" vêm do
+ * Clicksign, nunca do seletor — o servidor também recusa (integratedStatusBlock).
+ */
 export function GeneratedContractActions({
   contract,
+  integrated = false,
 }: {
   contract: { id: string; name: string; status: string };
+  integrated?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,9 +43,16 @@ export function GeneratedContractActions({
         disabled={pending}
         aria-label="Status do contrato"
       >
-        {Object.entries(GENERATED_STATUS_LABEL).map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
+        {/* Só o status atual e as transições permitidas (assinado → só arquivar). */}
+        {Object.entries(GENERATED_STATUS_LABEL)
+          .filter(([v]) =>
+            v === contract.status ||
+            (allowedGeneratedTransitions(contract.status as GeneratedStatus).includes(v as GeneratedStatus) &&
+              !(integrated && (v === "SENT" || v === "SIGNED")))
+          )
+          .map(([v, l]) => (
+            <option key={v} value={v}>{l}</option>
+          ))}
       </Select>
       <Button size="icon" variant="ghost" asChild title="Baixar DOCX">
         <a href={`/api/arquivos/contrato/${contract.id}`}>
